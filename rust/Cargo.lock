@@ -850,6 +850,7 @@ dependencies = [
  "anyhow",
  "async-trait",
  "clap",
+ "libc",
  "minijinja",
  "reqwest",
  "serde",
@@ -857,6 +858,7 @@ dependencies = [
  "serde_yaml_ng",
  "tempfile",
  "tokio",
+ "wait-timeout",
  "wiremock",
 ]
 
@@ -1650,6 +1652,15 @@ name = "utf_types"
 version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3a3b425286980a367278453f3b6d28cdcb134b574e5a35824a6ff5eebad50bb6"
+
+[[package]]
+name = "wait-timeout"
+version = "0.2.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "09ac3b126d3914f9849036f826e054cbabdc8519970b8998ddaf3b5bd3c65f11"
+dependencies = [
+ "libc",
+]
 
 [[package]]
 name = "want"
