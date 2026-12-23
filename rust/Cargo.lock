@@ -852,6 +852,7 @@ dependencies = [
  "clap",
  "libc",
  "minijinja",
+ "regex",
  "reqwest",
  "serde",
  "serde_json",

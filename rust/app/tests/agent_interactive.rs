@@ -1,0 +1,179 @@
+use mini_swe_agent::agent::AgentConfig;
+use mini_swe_agent::agent::interactive::{
+    InteractiveAgent, InteractiveConfig, InteractiveMode, PromptAction, UserPrompt,
+};
+use mini_swe_agent::environment::{LocalEnvironment, LocalEnvironmentConfig};
+use mini_swe_agent::model::{DeterministicModel, DeterministicModelConfig};
+use mini_swe_agent::trajectory::Message;
+use serde_json::{Map, json};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+struct NoPrompt;
+
+impl UserPrompt for NoPrompt {
+    fn prompt(&mut self, _message: &str) -> String {
+        String::new()
+    }
+
+    fn is_interactive(&self) -> bool {
+        false
+    }
+}
+
+fn action_message(command: &str) -> Message {
+    let mut extra = Map::new();
+    extra.insert(
+        "actions".into(),
+        json!([{"command": command, "tool_call_id": "call_1"}]),
+    );
+    extra.insert("cost".into(), json!(1.0));
+    Message::new("assistant", json!("working")).with_extra(extra)
+}
+
+fn model(outputs: Vec<Message>) -> DeterministicModel {
+    DeterministicModel::new(DeterministicModelConfig {
+        outputs,
+        cost_per_call: 1.0,
+        context_window: 100000,
+        query_text_output: "summary".into(),
+        observation_template: "{{ output.returncode }}:{{ output.output }}".into(),
+    })
+    .unwrap()
+}
+
+fn env() -> LocalEnvironment {
+    LocalEnvironment::new(LocalEnvironmentConfig::default()).unwrap()
+}
+
+fn config(step_limit: u64) -> AgentConfig {
+    AgentConfig {
+        system_template: "You are helpful.".into(),
+        instance_template: "Task: {{task}}".into(),
+        step_limit,
+        cost_limit: 10.0,
+        wall_time_limit_seconds: 0,
+        max_consecutive_format_errors: 3,
+        output_path: None,
+        context: Default::default(),
+    }
+}
+
+fn interactive(mode: InteractiveMode, whitelist: Vec<&str>) -> InteractiveConfig {
+    InteractiveConfig {
+        mode,
+        whitelist_actions: whitelist.into_iter().map(str::to_string).collect(),
+        confirm_exit: true,
+    }
+}
+
+#[test]
+fn confirmation_respects_mode_and_whitelist() {
+    let agent = InteractiveAgent::new(
+        model(vec![]),
+        env(),
+        config(0),
+        interactive(InteractiveMode::Confirm, vec!["^echo "]),
+        Box::new(NoPrompt),
+    )
+    .unwrap();
+    assert!(!agent.should_ask_confirmation("echo hi"));
+    assert!(agent.should_ask_confirmation("rm -rf /tmp/x"));
+    let yolo = InteractiveAgent::new(
+        model(vec![]),
+        env(),
+        config(0),
+        interactive(InteractiveMode::Yolo, vec![]),
+        Box::new(NoPrompt),
+    )
+    .unwrap();
+    assert!(!yolo.should_ask_confirmation("rm -rf /tmp/x"));
+}
+
+#[test]
+fn slash_commands_switch_modes_and_report_help() {
+    let mut agent = InteractiveAgent::new(
+        model(vec![]),
+        env(),
+        config(0),
+        interactive(InteractiveMode::Confirm, vec![]),
+        Box::new(NoPrompt),
+    )
+    .unwrap();
+    assert_eq!(agent.handle_slash_command("/y"), PromptAction::SwitchMode(InteractiveMode::Yolo));
+    assert_eq!(agent.mode, InteractiveMode::Yolo);
+    assert_eq!(agent.handle_slash_command("/c"), PromptAction::SwitchMode(InteractiveMode::Confirm));
+    assert_eq!(agent.handle_slash_command("/u"), PromptAction::SwitchMode(InteractiveMode::Human));
+    assert_eq!(agent.handle_slash_command("/h"), PromptAction::Help);
+    assert_eq!(agent.handle_slash_command("/m"), PromptAction::Multiline);
+    assert_eq!(agent.handle_slash_command("echo hi"), PromptAction::Input("echo hi".into()));
+}
+
+#[tokio::test]
+async fn non_interactive_limits_exit_cleanly() {
+    let mut agent = InteractiveAgent::new(
+        model(vec![action_message("echo hi")]),
+        env(),
+        config(1),
+        interactive(InteractiveMode::Yolo, vec![]),
+        Box::new(NoPrompt),
+    )
+    .unwrap();
+    let result = agent.run("task", json!({})).await.unwrap();
+    assert_eq!(result["exit_status"], "LimitsExceeded");
+}
+
+#[test]
+fn interruption_adds_user_message() {
+    let mut agent = InteractiveAgent::new(
+        model(vec![]),
+        env(),
+        config(0),
+        interactive(InteractiveMode::Confirm, vec![]),
+        Box::new(NoPrompt),
+    )
+    .unwrap();
+    agent.interrupt("stop now");
+    let last = agent.inner.messages.last().unwrap();
+    assert_eq!(last.role, "user");
+    assert_eq!(last.extra["interrupt_type"], "UserInterruption");
+    assert!(last.content.as_str().unwrap().contains("stop now"));
+}
+
+struct CountingPrompt {
+    replies: Vec<String>,
+    calls: Arc<AtomicUsize>,
+}
+
+impl UserPrompt for CountingPrompt {
+    fn prompt(&mut self, _message: &str) -> String {
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        if self.replies.is_empty() {
+            String::new()
+        } else {
+            self.replies.remove(0)
+        }
+    }
+
+    fn is_interactive(&self) -> bool {
+        true
+    }
+}
+
+#[tokio::test]
+async fn confirm_mode_prompts_for_non_whitelisted_action() {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let mut agent = InteractiveAgent::new(
+        model(vec![action_message("rm -rf /tmp/does-not-exist")]),
+        env(),
+        config(2),
+        interactive(InteractiveMode::Confirm, vec![]),
+        Box::new(CountingPrompt {
+            replies: vec!["".into()],
+            calls: calls.clone(),
+        }),
+    )
+    .unwrap();
+    let _ = agent.run("task", json!({})).await;
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+}

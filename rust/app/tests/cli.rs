@@ -1,0 +1,87 @@
+use mini_swe_agent::cli::{MiniArgs, mini_command, parse_mini_args, run_mini};
+use serde_json::Value;
+use std::ffi::OsString;
+use std::path::PathBuf;
+
+fn args(values: &[&str]) -> Vec<OsString> {
+    values.iter().map(OsString::from).collect()
+}
+
+#[test]
+fn parses_short_and_long_options() {
+    let parsed = parse_mini_args(&args(&[
+        "mini",
+        "-m",
+        "prime",
+        "--model-class",
+        "litellm",
+        "--agent-class",
+        "interactive",
+        "--environment-class",
+        "local",
+        "-t",
+        "Fix it",
+        "-y",
+        "-l",
+        "0",
+        "-c",
+        "mini.yaml",
+        "-c",
+        "agent.mode=yolo",
+        "-o",
+        "out.json",
+        "--exit-immediately",
+    ]))
+    .unwrap();
+    assert_eq!(parsed.model_name.as_deref(), Some("prime"));
+    assert_eq!(parsed.model_class.as_deref(), Some("litellm"));
+    assert_eq!(parsed.agent_class.as_deref(), Some("interactive"));
+    assert_eq!(parsed.environment_class.as_deref(), Some("local"));
+    assert_eq!(parsed.task.as_deref(), Some("Fix it"));
+    assert!(parsed.yolo);
+    assert_eq!(parsed.cost_limit, Some(0.0));
+    assert_eq!(parsed.config_spec, vec!["mini.yaml", "agent.mode=yolo"]);
+    assert_eq!(parsed.output, Some(PathBuf::from("out.json")));
+    assert!(parsed.exit_immediately);
+}
+
+#[test]
+fn rejects_unknown_options() {
+    assert!(parse_mini_args(&args(&["mini", "--definitely-unknown"])).is_err());
+    assert!(parse_mini_args(&args(&["mini", "--model-class"])).is_err());
+}
+
+#[test]
+fn help_contains_expected_description() {
+    let help = mini_command().render_help().to_string();
+    assert!(help.contains("Run mini-SWE-agent in your local environment."));
+    assert!(help.contains("--model"));
+    assert!(help.contains("--config"));
+}
+
+#[tokio::test]
+async fn run_mini_executes_deterministic_config_and_writes_trajectory() {
+    let dir = tempfile::tempdir().unwrap();
+    let output = dir.path().join("traj.json");
+    let config = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../reference/deterministic.yaml")
+        .display()
+        .to_string();
+    run_mini(MiniArgs {
+        model_name: None,
+        model_class: None,
+        agent_class: None,
+        environment_class: None,
+        task: Some("Say hello".into()),
+        yolo: true,
+        cost_limit: None,
+        config_spec: vec![config],
+        output: Some(output.clone()),
+        exit_immediately: true,
+    })
+    .await
+    .unwrap();
+    let value: Value = serde_json::from_str(&std::fs::read_to_string(output).unwrap()).unwrap();
+    assert_eq!(value["info"]["exit_status"], "Submitted");
+    assert_eq!(value["trajectory_format"], "mini-swe-agent-1.1");
+}

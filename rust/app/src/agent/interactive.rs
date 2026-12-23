@@ -1,0 +1,275 @@
+use crate::agent::{AgentConfig, DefaultAgent};
+use crate::environment::Environment;
+use crate::model::Model;
+use crate::trajectory::{JsonMap, Message};
+use anyhow::Result;
+use regex::Regex;
+use serde_json::{Value, json};
+use std::io::{self, IsTerminal, Write};
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum InteractiveMode {
+    Human,
+    #[default]
+    Confirm,
+    Yolo,
+}
+
+impl InteractiveMode {
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "human" => Some(Self::Human),
+            "confirm" => Some(Self::Confirm),
+            "yolo" => Some(Self::Yolo),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct InteractiveConfig {
+    pub mode: InteractiveMode,
+    pub whitelist_actions: Vec<String>,
+    pub confirm_exit: bool,
+}
+
+impl Default for InteractiveConfig {
+    fn default() -> Self {
+        Self {
+            mode: InteractiveMode::Confirm,
+            whitelist_actions: Vec::new(),
+            confirm_exit: true,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PromptAction {
+    Input(String),
+    SwitchMode(InteractiveMode),
+    Help,
+    Multiline,
+}
+
+pub trait UserPrompt: Send {
+    fn prompt(&mut self, message: &str) -> String;
+    fn is_interactive(&self) -> bool;
+}
+
+pub struct StdinPrompt;
+
+impl UserPrompt for StdinPrompt {
+    fn prompt(&mut self, message: &str) -> String {
+        print!("{message}");
+        let _ = io::stdout().flush();
+        let mut line = String::new();
+        if io::stdin().read_line(&mut line).is_err() {
+            return String::new();
+        }
+        line.trim_end_matches(['\r', '\n']).to_string()
+    }
+
+    fn is_interactive(&self) -> bool {
+        io::stdin().is_terminal()
+    }
+}
+
+pub struct InteractiveAgent<M: Model, E: Environment> {
+    pub inner: DefaultAgent<M, E>,
+    pub mode: InteractiveMode,
+    pub whitelist_actions: Vec<String>,
+    pub confirm_exit: bool,
+    pub prompt: Box<dyn UserPrompt>,
+}
+
+impl<M: Model, E: Environment> InteractiveAgent<M, E> {
+    pub fn new(
+        model: M,
+        env: E,
+        config: AgentConfig,
+        interactive_config: InteractiveConfig,
+        prompt: Box<dyn UserPrompt>,
+    ) -> Result<Self> {
+        Ok(Self {
+            inner: DefaultAgent::new(model, env, config)?,
+            mode: interactive_config.mode,
+            whitelist_actions: interactive_config.whitelist_actions,
+            confirm_exit: interactive_config.confirm_exit,
+            prompt,
+        })
+    }
+
+    pub fn should_ask_confirmation(&self, action: &str) -> bool {
+        self.mode == InteractiveMode::Confirm
+            && !self
+                .whitelist_actions
+                .iter()
+                .any(|pattern| Regex::new(pattern).is_ok_and(|regex| regex.is_match(action)))
+    }
+
+    pub fn handle_slash_command(&mut self, input: &str) -> PromptAction {
+        match input.trim() {
+            "/y" => {
+                self.mode = InteractiveMode::Yolo;
+                PromptAction::SwitchMode(self.mode)
+            }
+            "/c" => {
+                self.mode = InteractiveMode::Confirm;
+                PromptAction::SwitchMode(self.mode)
+            }
+            "/u" => {
+                self.mode = InteractiveMode::Human;
+                PromptAction::SwitchMode(self.mode)
+            }
+            "/h" => PromptAction::Help,
+            "/m" => PromptAction::Multiline,
+            other => PromptAction::Input(other.to_string()),
+        }
+    }
+
+    pub fn interrupt(&mut self, message: &str) {
+        let mut extra = JsonMap::new();
+        extra.insert("interrupt_type".into(), json!("UserInterruption"));
+        self.inner.add_messages(vec![Message::new(
+            "user",
+            json!(format!("Interrupted by user: {message}")),
+        )
+        .with_extra(extra)]);
+    }
+
+    fn add_rejection(&mut self, comment: &str) {
+        let mut extra = JsonMap::new();
+        extra.insert("interrupt_type".into(), json!("UserRejection"));
+        let content = if comment.is_empty() {
+            "Commands not executed.".to_string()
+        } else {
+            format!(
+                "Commands not executed. The user rejected your commands with the following message: {comment}"
+            )
+        };
+        self.inner
+            .add_messages(vec![Message::new("user", json!(content)).with_extra(extra)]);
+    }
+
+    fn ask_confirmation(&mut self, actions: &[Value]) -> bool {
+        let commands: Vec<String> = actions
+            .iter()
+            .filter_map(|action| action.get("command").and_then(Value::as_str))
+            .map(str::to_string)
+            .collect();
+        let prompt = format!(
+            "Execute {} action(s)? [Enter] to confirm, type a comment to reject, /h for help\n> ",
+            commands.len()
+        );
+        let reply = self.prompt.prompt(&prompt);
+        match reply.trim() {
+            "" | "/y" => true,
+            "/u" => {
+                self.mode = InteractiveMode::Human;
+                self.add_rejection("Commands not executed. Switching to human mode");
+                false
+            }
+            comment => {
+                self.add_rejection(comment);
+                false
+            }
+        }
+    }
+
+    fn human_message(&mut self) -> Option<Message> {
+        let input = self.prompt.prompt("> ");
+        match self.handle_slash_command(&input) {
+            PromptAction::SwitchMode(_) => None,
+            PromptAction::Help => {
+                println!(
+                    "Current mode: {:?}\n/y yolo\n/c confirmation\n/u human\n/m multiline comment",
+                    self.mode
+                );
+                None
+            }
+            PromptAction::Multiline => {
+                let mut command = self.prompt.prompt("> ");
+                if command.trim().is_empty() {
+                    return None;
+                }
+                command.push('\n');
+                Some(self.user_command_message(&command))
+            }
+            PromptAction::Input(command) => {
+                if command.trim().is_empty() {
+                    None
+                } else {
+                    Some(self.user_command_message(&command))
+                }
+            }
+        }
+    }
+
+    fn user_command_message(&mut self, command: &str) -> Message {
+        let mut extra = JsonMap::new();
+        extra.insert("actions".into(), json!([{"command": command}]));
+        let message = Message::new(
+            "user",
+            json!(format!("User command: \n```bash\n{command}\n```")),
+        )
+        .with_extra(extra);
+        self.inner.add_messages(vec![message.clone()]);
+        message
+    }
+
+    pub async fn run(&mut self, task: &str, extra_vars: Value) -> Result<Value> {
+        self.inner.begin_run(task, extra_vars)?;
+        loop {
+            let message = if self.mode == InteractiveMode::Human {
+                match self.human_message() {
+                    Some(message) => message,
+                    None => continue,
+                }
+            } else {
+                let message = self.inner.query().await?;
+                if message.role == "exit" {
+                    self.inner
+                        .save(self.inner.config.output_path.as_deref(), json!({}))?;
+                    break;
+                }
+                message
+            };
+            if message.role == "exit" {
+                self.inner
+                    .save(self.inner.config.output_path.as_deref(), json!({}))?;
+                break;
+            }
+            let actions = message
+                .extra
+                .get("actions")
+                .and_then(Value::as_array)
+                .cloned()
+                .unwrap_or_default();
+            if self.mode == InteractiveMode::Confirm
+                && actions.iter().any(|action| {
+                    action
+                        .get("command")
+                        .and_then(Value::as_str)
+                        .is_some_and(|command| self.should_ask_confirmation(command))
+                })
+                && !self.ask_confirmation(&actions)
+            {
+                self.inner
+                    .save(self.inner.config.output_path.as_deref(), json!({}))?;
+                continue;
+            }
+            self.inner.execute_actions(message).await?;
+            self.inner
+                .save(self.inner.config.output_path.as_deref(), json!({}))?;
+            if self.inner.messages.last().is_some_and(|m| m.role == "exit") {
+                break;
+            }
+        }
+        Ok(self
+            .inner
+            .messages
+            .last()
+            .map(|message| Value::Object(message.extra.clone()))
+            .unwrap_or_else(|| json!({})))
+    }
+}

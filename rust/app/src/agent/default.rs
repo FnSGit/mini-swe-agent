@@ -79,8 +79,8 @@ pub struct DefaultAgent<M: Model, E: Environment> {
     pub n_calls: u64,
     pub n_consecutive_format_errors: u32,
     pub context: ContextManager,
-    extra_template_vars: Value,
-    start_time: Instant,
+    pub(crate) extra_template_vars: Value,
+    pub(crate) start_time: Instant,
 }
 
 impl<M: Model, E: Environment> DefaultAgent<M, E> {
@@ -115,7 +115,7 @@ impl<M: Model, E: Environment> DefaultAgent<M, E> {
         ])
     }
 
-    fn render_template(&self, template: &str, kwargs: &Value) -> Result<String> {
+    pub(crate) fn render_template(&self, template: &str, kwargs: &Value) -> Result<String> {
         let vars = self.get_template_vars(kwargs);
         let mut env = JinjaEnvironment::new();
         env.set_undefined_behavior(UndefinedBehavior::Strict);
@@ -131,7 +131,7 @@ impl<M: Model, E: Environment> DefaultAgent<M, E> {
         messages
     }
 
-    fn exit_message(exit_status: &str, content: &str, submission: &str) -> Message {
+    pub(crate) fn exit_message(exit_status: &str, content: &str, submission: &str) -> Message {
         let mut extra = JsonMap::new();
         extra.insert("exit_status".into(), json!(exit_status));
         extra.insert("submission".into(), json!(submission));
@@ -146,7 +146,7 @@ impl<M: Model, E: Environment> DefaultAgent<M, E> {
         self.add_messages(vec![Message::new("exit", json!(error.to_string())).with_extra(extra)])
     }
 
-    pub async fn run(&mut self, task: &str, extra_vars: Value) -> Result<Value> {
+    pub(crate) fn begin_run(&mut self, task: &str, extra_vars: Value) -> Result<()> {
         let mut vars = extra_vars.as_object().cloned().unwrap_or_default();
         vars.insert("task".into(), json!(task));
         self.extra_template_vars = Value::Object(vars);
@@ -157,6 +157,11 @@ impl<M: Model, E: Environment> DefaultAgent<M, E> {
             self.model.format_message("system", json!(system), JsonMap::new()),
             self.model.format_message("user", json!(instance), JsonMap::new()),
         ]);
+        Ok(())
+    }
+
+    pub async fn run(&mut self, task: &str, extra_vars: Value) -> Result<Value> {
+        self.begin_run(task, extra_vars)?;
         loop {
             match self.step().await {
                 Ok(_) => self.n_consecutive_format_errors = 0,
@@ -200,7 +205,7 @@ impl<M: Model, E: Environment> DefaultAgent<M, E> {
         self.execute_actions(message).await
     }
 
-    async fn query(&mut self) -> Result<Message> {
+    pub(crate) async fn query(&mut self) -> Result<Message> {
         let elapsed = self.start_time.elapsed().as_secs();
         if (self.config.step_limit > 0 && self.n_calls >= self.config.step_limit)
             || (self.config.cost_limit > 0.0 && self.cost >= self.config.cost_limit)
@@ -236,7 +241,7 @@ impl<M: Model, E: Environment> DefaultAgent<M, E> {
         Ok(message)
     }
 
-    async fn execute_actions(&mut self, message: Message) -> Result<Vec<Message>> {
+    pub(crate) async fn execute_actions(&mut self, message: Message) -> Result<Vec<Message>> {
         let actions = message
             .extra
             .get("actions")
