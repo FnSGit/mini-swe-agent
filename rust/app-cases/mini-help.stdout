@@ -1,6 +1,3 @@
-This is mini-swe-agent version 3.1.0.
-Check the v2 migration guide at https://klieret.short.gy/mini-v2-migration
-Loading global config from '/home/fengshuai/.config/mini-swe-agent/.env'
                                                                                 
  Usage: python -m minisweagent.run.mini [OPTIONS]                               
                                                                                 
@@ -37,7 +34,7 @@ Loading global config from '/home/fengshuai/.config/mini-swe-agent/.env'
 │                                            /home/fengshuai/orca/workspaces/… │
 │ --output              -o      <path>       Output trajectory file            │
 │                                            [default:                         │
-│                                            /home/fengshuai/.config/mini-swe… │
+│                                            /tmp/mini-swe-agent-record-globa… │
 │ --install-completion          <bool>       Install completion for the        │
 │                                            current shell.                    │
 │ --show-completion             <bool>       Show completion for the current   │

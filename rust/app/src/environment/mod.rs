@@ -71,9 +71,17 @@ impl ExecutionOutput {
         }
     }
 
-    pub fn failure(output: String, exception_info: String, exception_type: &str, exception: String) -> Self {
+    pub fn failure(
+        output: String,
+        exception_info: String,
+        exception_type: &str,
+        exception: String,
+    ) -> Self {
         let mut extra = Map::new();
-        extra.insert("exception_type".into(), Value::String(exception_type.into()));
+        extra.insert(
+            "exception_type".into(),
+            Value::String(exception_type.into()),
+        );
         extra.insert("exception".into(), Value::String(exception));
         Self {
             output,
@@ -88,7 +96,10 @@ impl ExecutionOutput {
         let mut map = Map::new();
         map.insert("output".into(), Value::String(self.output.clone()));
         map.insert("returncode".into(), json!(self.returncode));
-        map.insert("exception_info".into(), Value::String(self.exception_info.clone()));
+        map.insert(
+            "exception_info".into(),
+            Value::String(self.exception_info.clone()),
+        );
         if self.extra.as_object().is_some_and(|m| !m.is_empty()) {
             map.insert("extra".into(), self.extra.clone());
         }

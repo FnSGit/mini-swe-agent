@@ -38,7 +38,9 @@ pub fn messages_to_steps(messages: &[Value]) -> Vec<Vec<Value>> {
         let has_actions = message
             .get("extra")
             .and_then(|extra| extra.get("actions"))
-            .is_some_and(|actions| !actions.is_null() && actions.as_array().is_none_or(|a| !a.is_empty()));
+            .is_some_and(|actions| {
+                !actions.is_null() && actions.as_array().is_none_or(|a| !a.is_empty())
+            });
         if has_actions || message.get("role").and_then(Value::as_str) == Some("assistant") {
             steps.push(current);
             current = vec![message.clone()];
@@ -53,25 +55,24 @@ pub fn messages_to_steps(messages: &[Value]) -> Vec<Vec<Value>> {
 }
 
 fn format_tool_call(args: &str) -> String {
-    if let Ok(parsed) = serde_json::from_str::<Value>(args) {
-        if let Some(command) = parsed.get("command").and_then(Value::as_str) {
-            return format!("```\n{command}\n```");
-        }
+    if let Ok(parsed) = serde_json::from_str::<Value>(args)
+        && let Some(command) = parsed.get("command").and_then(Value::as_str)
+    {
+        return format!("```\n{command}\n```");
     }
     format!("```\n{args}\n```")
 }
 
 fn format_observation(content: &str) -> String {
-    if let Ok(parsed) = serde_json::from_str::<Value>(content) {
-        if let Some(object) = parsed.as_object() {
-            if object.contains_key("returncode") {
-                return object
-                    .iter()
-                    .map(|(key, value)| format!("<{key}>\n{}", value_to_display(value)))
-                    .collect::<Vec<_>>()
-                    .join("\n");
-            }
-        }
+    if let Ok(parsed) = serde_json::from_str::<Value>(content)
+        && let Some(object) = parsed.as_object()
+        && object.contains_key("returncode")
+    {
+        return object
+            .iter()
+            .map(|(key, value)| format!("<{key}>\n{}", value_to_display(value)))
+            .collect::<Vec<_>>()
+            .join("\n");
     }
     content.to_string()
 }
@@ -93,7 +94,11 @@ pub fn get_content_string(message: &Value) -> String {
                 match item.get("type").and_then(Value::as_str) {
                     Some("tool_use") => {
                         texts.push(format_tool_call(
-                            &item.get("input").cloned().unwrap_or_else(|| Value::Object(Default::default())).to_string(),
+                            &item
+                                .get("input")
+                                .cloned()
+                                .unwrap_or_else(|| Value::Object(Default::default()))
+                                .to_string(),
                         ));
                     }
                     Some("tool_result") => {

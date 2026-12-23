@@ -1,0 +1,52 @@
+                                                                                
+ Usage: python -m minisweagent.run.benchmarks.swebench_single                   
+            [OPTIONS]                                                           
+                                                                                
+ Run on a single SWE-Bench instance.                                            
+                                                                                
+╭─ Options ────────────────────────────────────────────────────────────────────╮
+│ --yolo        -y      <bool>   Run without confirmation                      │
+│ --cost-limit  -l      <float>  Cost limit. Set to 0 to disable.              │
+│ --help                <bool>   Show this message and exit.                   │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭─ Data selection ─────────────────────────────────────────────────────────────╮
+│ --subset            <str>  SWEBench subset to use or path to a dataset       │
+│                            [default: lite]                                   │
+│ --split             <str>  Dataset split [default: dev]                      │
+│ --instance  -i      <str>  SWE-Bench instance ID or index [default: 0]       │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭─ Basic ──────────────────────────────────────────────────────────────────────╮
+│ --model   -m      <str>        Model to use                                  │
+│ --config  -c      <list[str]>  Path to config files, filenames, or key-value │
+│                                pairs.                                        │
+│                                IMPORTANT: If you set this option, the        │
+│                                default config file will not be used. So you  │
+│                                need to explicitly set it e.g., with -c       │
+│                                swebench.yaml <other options>                 │
+│                                Multiple configs will be recursively merged.  │
+│                                Examples:                                     │
+│                                -c model.model_kwargs.temperature=0 You       │
+│                                forgot to add the default config file! See    │
+│                                above.                                        │
+│                                -c swebench.yaml -c                           │
+│                                model.model_kwargs.temperature=0.5            │
+│                                -c swebench.yaml -c agent.mode=yolo           │
+│                                [default:                                     │
+│                                /home/fengshuai/orca/workspaces/mini-swe-age… │
+│ --output  -o      <path>       Output trajectory file                        │
+│                                [default:                                     │
+│                                /tmp/mini-swe-agent-record-global/last_swebe… │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭─ Advanced ───────────────────────────────────────────────────────────────────╮
+│ --model-class              <str>   Model class to use (e.g., 'anthropic' or  │
+│                                    'minisweagent.models.anthropic.Anthropic… │
+│ --agent-class              <str>   Agent class to use (e.g., 'interactive'   │
+│                                    or                                        │
+│                                    'minisweagent.agents.interactive.Interac… │
+│ --environment-class        <str>   Environment class to use (e.g., 'docker'  │
+│                                    or                                        │
+│                                    'minisweagent.environments.docker.Docker… │
+│ --exit-immediately         <bool>  Exit immediately when the agent wants to  │
+│                                    finish instead of prompting.              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+

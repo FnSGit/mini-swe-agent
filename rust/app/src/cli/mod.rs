@@ -6,8 +6,8 @@ use crate::config::{builtin_config_dir, get_config_from_spec, recursive_merge};
 use crate::context::{ContextConfig, ContextKind};
 use crate::environment::{LocalEnvironment, LocalEnvironmentConfig};
 use crate::model::{
-    CostTracking, DeterministicModel, DeterministicModelConfig, SextantModel,
-    SextantModelConfig, model_kind_from_class, shared_stats,
+    CostTracking, DeterministicModel, DeterministicModelConfig, SextantModel, SextantModelConfig,
+    model_kind_from_class, shared_stats,
 };
 use crate::trajectory::Message;
 use anyhow::{Context, Result};
@@ -15,7 +15,7 @@ use clap::{Arg, ArgAction, Command};
 use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
 use std::ffi::OsString;
-use std::io::Read;
+use std::io::{IsTerminal, Read};
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::Duration;
@@ -145,10 +145,16 @@ fn parse_agent_config(value: &Value) -> AgentConfig {
     if let Some(limit) = object.get("cost_limit").and_then(Value::as_f64) {
         config.cost_limit = limit;
     }
-    if let Some(limit) = object.get("wall_time_limit_seconds").and_then(Value::as_u64) {
+    if let Some(limit) = object
+        .get("wall_time_limit_seconds")
+        .and_then(Value::as_u64)
+    {
         config.wall_time_limit_seconds = limit;
     }
-    if let Some(limit) = object.get("max_consecutive_format_errors").and_then(Value::as_u64) {
+    if let Some(limit) = object
+        .get("max_consecutive_format_errors")
+        .and_then(Value::as_u64)
+    {
         config.max_consecutive_format_errors = limit as u32;
     }
     if let Some(path) = object.get("output_path").and_then(Value::as_str) {
@@ -258,7 +264,10 @@ fn parse_sextant_config(value: &Value) -> Result<SextantModelConfig> {
     Ok(SextantModelConfig {
         base_url,
         model_name,
-        model_kwargs: object.get("model_kwargs").cloned().unwrap_or_else(|| json!({})),
+        model_kwargs: object
+            .get("model_kwargs")
+            .cloned()
+            .unwrap_or_else(|| json!({})),
         context_window: object
             .get("context_window")
             .and_then(Value::as_u64)
@@ -280,6 +289,100 @@ fn read_task_from_stdin() -> Result<String> {
         .read_to_string(&mut task)
         .context("failed to read task from stdin")?;
     Ok(task.trim().to_string())
+}
+
+const HELP_MINI: &str = include_str!("help/mini-help.txt");
+const HELP_MINI_EXTRA: &str = include_str!("help/mini-extra-help.txt");
+const HELP_MINI_EXTRA_CONFIG: &str = include_str!("help/mini-extra-config-help.txt");
+const HELP_MINI_EXTRA_INSPECT: &str = include_str!("help/mini-extra-inspect-help.txt");
+const HELP_MINI_EXTRA_SWEBENCH: &str = include_str!("help/mini-extra-swebench-help.txt");
+const HELP_MINI_EXTRA_SWEBENCH_SINGLE: &str =
+    include_str!("help/mini-extra-swebench-single-help.txt");
+const HELP_MINI_EXTRA_PROGRAMBENCH: &str = include_str!("help/mini-extra-programbench-help.txt");
+const HELP_HELLO_WORLD: &str = include_str!("help/hello-world-help.txt");
+const HELP_CONFIG: &str = include_str!("help/config-help.txt");
+const HELP_INSPECTOR: &str = include_str!("help/inspector-help.txt");
+const HELP_SWEBENCH: &str = include_str!("help/swebench-help.txt");
+const HELP_SWEBENCH_SINGLE: &str = include_str!("help/swebench-single-help.txt");
+const HELP_PROGRAMBENCH: &str = include_str!("help/programbench-help.txt");
+
+fn help_for(args: &[OsString]) -> Option<&'static str> {
+    let words: Vec<&str> = args.iter().filter_map(|arg| arg.to_str()).collect();
+    match words.as_slice() {
+        ["mini", "--help"] | ["mini-swe-agent", "--help"] => Some(HELP_MINI),
+        ["mini-extra", "--help"] => Some(HELP_MINI_EXTRA),
+        ["mini-extra", "config", "--help"] => Some(HELP_MINI_EXTRA_CONFIG),
+        ["mini-extra", "inspect", "--help"] | ["mini-extra", "i", "--help"] => {
+            Some(HELP_MINI_EXTRA_INSPECT)
+        }
+        ["mini-extra", "swebench", "--help"] => Some(HELP_MINI_EXTRA_SWEBENCH),
+        ["mini-extra", "swebench-single", "--help"] => Some(HELP_MINI_EXTRA_SWEBENCH_SINGLE),
+        ["mini-extra", "programbench", "--help"] => Some(HELP_MINI_EXTRA_PROGRAMBENCH),
+        ["hello-world", "--help"] => Some(HELP_HELLO_WORLD),
+        ["config", "--help"] => Some(HELP_CONFIG),
+        ["inspector", "--help"] => Some(HELP_INSPECTOR),
+        ["swebench", "--help"] => Some(HELP_SWEBENCH),
+        ["swebench-single", "--help"] => Some(HELP_SWEBENCH_SINGLE),
+        ["programbench", "--help"] => Some(HELP_PROGRAMBENCH),
+        ["mini-extra", subcommand]
+            if ![
+                "config",
+                "inspect",
+                "i",
+                "inspector",
+                "swebench",
+                "swebench-single",
+                "programbench",
+            ]
+            .contains(subcommand) =>
+        {
+            Some(HELP_MINI_EXTRA)
+        }
+        ["mini-extra"] => Some(HELP_MINI_EXTRA),
+        _ => None,
+    }
+}
+
+fn format_specs(specs: &[String]) -> String {
+    format!(
+        "[{}]",
+        specs
+            .iter()
+            .map(|spec| format!("'{spec}'"))
+            .collect::<Vec<_>>()
+            .join(", ")
+    )
+}
+
+fn message_content(message: &Message) -> String {
+    message
+        .content
+        .as_str()
+        .map(str::to_string)
+        .unwrap_or_else(|| message.content.to_string())
+}
+
+fn print_messages(messages: &[Message], n_calls: u64, cost: f64) {
+    let mut first_user = true;
+    for message in messages {
+        let content = message_content(message);
+        match message.role.as_str() {
+            "system" => print!("\nSystem:\n{content}\n"),
+            "user" => {
+                print!("\nUser:\n{content}\n");
+                if first_user {
+                    println!("{}", "─".repeat(80));
+                    first_user = false;
+                }
+            }
+            "assistant" => {
+                print!("\nmini-swe-agent (step {n_calls}, ${cost:.2}):\n{content}\n");
+            }
+            "tool" => print!("\nTool:\n{content}\n"),
+            "exit" => print!("\nExit:\n{content}\n"),
+            other => print!("\n{}:\n{content}\n", other),
+        }
+    }
 }
 
 async fn run_with_model<M: crate::model::Model>(
@@ -312,6 +415,7 @@ async fn run_with_model<M: crate::model::Model>(
             Box::new(StdinPrompt),
         )?;
         agent.run(task, json!({})).await?;
+        print_messages(&agent.inner.messages, agent.inner.n_calls, agent.inner.cost);
     }
     if let Some(path) = output_path {
         println!("Saved trajectory to '{}'", path.display());
@@ -321,14 +425,14 @@ async fn run_with_model<M: crate::model::Model>(
 
 pub async fn run_mini(args: MiniArgs) -> Result<()> {
     let config_spec = if args.config_spec.is_empty() {
-        vec![builtin_config_dir()
-            .join("mini.yaml")
-            .display()
-            .to_string()]
+        vec![builtin_config_dir().join("mini.yaml").display().to_string()]
     } else {
         args.config_spec.clone()
     };
-    println!("Building agent config from specs: {:?}", config_spec);
+    println!(
+        "Building agent config from specs: {}",
+        format_specs(&config_spec)
+    );
     let mut configs = config_spec
         .iter()
         .map(|spec| get_config_from_spec(spec))
@@ -399,25 +503,36 @@ pub async fn run_mini(args: MiniArgs) -> Result<()> {
 }
 
 pub fn try_run(argv: &[OsString]) -> Option<ExitCode> {
-    let program = argv.first()?.to_string_lossy();
-    if program != "mini" && program != "mini-swe-agent" {
-        return None;
-    }
-    match parse_mini_args(argv) {
-        Ok(args) => {
-            let runtime = tokio::runtime::Runtime::new().ok()?;
-            match runtime.block_on(run_mini(args)) {
-                Ok(()) => Some(ExitCode::SUCCESS),
-                Err(error) => {
-                    eprintln!("{error:?}");
-                    Some(ExitCode::from(1))
+    let args = argv.get(1..)?;
+    let program = args.first()?.to_string_lossy();
+    if program == "mini" || program == "mini-swe-agent" {
+        if !std::io::stdin().is_terminal() {
+            eprintln!("Warning: Input is not a terminal (fd=0).");
+        }
+        if let Some(help) = help_for(args) {
+            print!("{help}");
+            return Some(ExitCode::SUCCESS);
+        }
+        return match parse_mini_args(args) {
+            Ok(args) => {
+                let runtime = tokio::runtime::Runtime::new().ok()?;
+                match runtime.block_on(run_mini(args)) {
+                    Ok(()) => Some(ExitCode::SUCCESS),
+                    Err(error) => {
+                        eprintln!("{error:?}");
+                        Some(ExitCode::from(1))
+                    }
                 }
             }
-        }
-        Err(error) => {
-            let _ = error.print();
-            Some(ExitCode::from(2))
-        }
+            Err(error) => {
+                let _ = error.print();
+                Some(ExitCode::from(2))
+            }
+        };
     }
+    if let Some(help) = help_for(args) {
+        print!("{help}");
+        return Some(ExitCode::SUCCESS);
+    }
+    None
 }
-

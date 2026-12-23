@@ -8,7 +8,10 @@ use serde_json::{Map, json};
 
 fn assistant_with_tokens(content: &str, tokens: u64) -> Message {
     let mut extra = Map::new();
-    extra.insert("response".into(), json!({"usage": {"total_tokens": tokens}}));
+    extra.insert(
+        "response".into(),
+        json!({"usage": {"total_tokens": tokens}}),
+    );
     Message::new("assistant", json!(content)).with_extra(extra)
 }
 
@@ -35,7 +38,10 @@ fn manager(kind: ContextKind, threshold: f64, keep_ratio: f64) -> ContextManager
 
 #[tokio::test]
 async fn full_context_returns_every_message() {
-    let messages = vec![Message::new("system", json!("s")), Message::new("user", json!("u"))];
+    let messages = vec![
+        Message::new("system", json!("s")),
+        Message::new("user", json!("u")),
+    ];
     let mut context = manager(ContextKind::Full, 0.9, 0.5);
     let result = context
         .prepare(
@@ -100,8 +106,19 @@ async fn truncate_context_drops_oldest_turn_and_tracks_state() {
         .await
         .unwrap();
     assert!(result.truncated);
-    assert_eq!(result.messages, vec![messages[0].clone(), messages[1].clone(), messages[4].clone(), messages[5].clone()]);
-    assert_eq!(context.serialize(), json!({"info": {"context": {"start": 4, "n_truncations": 1}}}));
+    assert_eq!(
+        result.messages,
+        vec![
+            messages[0].clone(),
+            messages[1].clone(),
+            messages[4].clone(),
+            messages[5].clone()
+        ]
+    );
+    assert_eq!(
+        context.serialize(),
+        json!({"info": {"context": {"start": 4, "n_truncations": 1}}})
+    );
 }
 
 #[tokio::test]
@@ -128,8 +145,14 @@ async fn compact_context_creates_summary_message_and_updates_start() {
     let summary = result.new_message.unwrap();
     assert_eq!(summary.role, "user");
     assert!(summary.content.as_str().unwrap().contains("summary"));
-    assert_eq!(summary.extra["compaction"]["replaced_messages"], json!([2, 4]));
-    assert_eq!(context.serialize(), json!({"info": {"context": {"start": 4, "n_compactions": 1}}}));
+    assert_eq!(
+        summary.extra["compaction"]["replaced_messages"],
+        json!([2, 4])
+    );
+    assert_eq!(
+        context.serialize(),
+        json!({"info": {"context": {"start": 4, "n_compactions": 1}}})
+    );
 
     let mut history = messages.clone();
     history.push(summary);
@@ -147,7 +170,10 @@ async fn compact_context_creates_summary_message_and_updates_start() {
         .await
         .unwrap();
     assert!(second.compacted);
-    assert_eq!(second.new_message.unwrap().extra["compaction"]["replaced_messages"], json!([4, 7]));
+    assert_eq!(
+        second.new_message.unwrap().extra["compaction"]["replaced_messages"],
+        json!([4, 7])
+    );
     assert_eq!(context.serialize()["info"]["context"]["n_compactions"], 2);
 }
 

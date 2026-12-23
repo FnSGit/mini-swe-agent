@@ -1,7 +1,5 @@
 use crate::environment::process::run_process;
-use crate::environment::{
-    Action, Environment, ExecOptions, ExecutionOutput, apply_submit_marker,
-};
+use crate::environment::{Action, Environment, ExecOptions, ExecutionOutput, apply_submit_marker};
 use anyhow::{Result, bail};
 use async_trait::async_trait;
 use serde_json::{Value, json};
@@ -316,4 +314,3 @@ impl Environment for SwerexDockerEnvironment {
         self.inner.serialize()
     }
 }
-

@@ -7,9 +7,7 @@ pub mod deterministic;
 pub mod sextant;
 pub mod stats;
 
-pub use actions::{
-    Action, FormatError, actions_to_value, bash_tool, parse_toolcall_actions,
-};
+pub use actions::{Action, FormatError, actions_to_value, bash_tool, parse_toolcall_actions};
 pub use deterministic::{DeterministicModel, DeterministicModelConfig};
 pub use sextant::{CostTracking, SextantModel, SextantModelConfig};
 pub use stats::{ModelStats, SharedModelStats, shared_stats};

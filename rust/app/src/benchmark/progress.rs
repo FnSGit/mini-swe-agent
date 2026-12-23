@@ -82,4 +82,3 @@ impl RunBatchProgressManager {
         std::fs::write(path, text).with_context(|| format!("failed to write {}", path.display()))
     }
 }
-

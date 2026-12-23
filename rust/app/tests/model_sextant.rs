@@ -74,7 +74,13 @@ async fn query_sends_verbatim_model_and_bash_tool_and_parses_actions() {
 
     let model = model_for(&server, CostTracking::Default).await;
     let message = model
-        .query(&[mini_swe_agent::trajectory::Message::new("user", json!("hi"))], &json!({}))
+        .query(
+            &[mini_swe_agent::trajectory::Message::new(
+                "user",
+                json!("hi"),
+            )],
+            &json!({}),
+        )
         .await
         .unwrap();
     assert_eq!(message.role, "assistant");
@@ -83,9 +89,11 @@ async fn query_sends_verbatim_model_and_bash_tool_and_parses_actions() {
     assert_eq!(message.extra["actions"][0]["tool_call_id"], "call_1");
     assert!((message.extra["cost"].as_f64().unwrap() - 0.00002).abs() < 1e-12);
     let stats = model.stats();
-    let guard = stats.lock().unwrap();
-    assert_eq!(guard.calls, 1);
-    assert!((guard.cost - 0.00002).abs() < 1e-12);
+    {
+        let guard = stats.lock().unwrap();
+        assert_eq!(guard.calls, 1);
+        assert!((guard.cost - 0.00002).abs() < 1e-12);
+    }
 
     let requests = server.received_requests().await.unwrap();
     let body: serde_json::Value = serde_json::from_slice(
@@ -177,9 +185,18 @@ async fn context_window_is_resolved_from_models_endpoint() {
 #[test]
 fn legacy_model_classes_map_to_kinds() {
     assert_eq!(model_kind_from_class("litellm"), ModelKind::Chat);
-    assert_eq!(model_kind_from_class("openrouter_response"), ModelKind::Responses);
-    assert_eq!(model_kind_from_class("minisweagent.models.litellm_textbased_model.LitellmTextbasedModel"), ModelKind::Textbased);
-    assert_eq!(model_kind_from_class("deterministic"), ModelKind::Deterministic);
+    assert_eq!(
+        model_kind_from_class("openrouter_response"),
+        ModelKind::Responses
+    );
+    assert_eq!(
+        model_kind_from_class("minisweagent.models.litellm_textbased_model.LitellmTextbasedModel"),
+        ModelKind::Textbased
+    );
+    assert_eq!(
+        model_kind_from_class("deterministic"),
+        ModelKind::Deterministic
+    );
 }
 
 #[test]
@@ -191,8 +208,10 @@ fn toolcall_parser_rejects_missing_or_unknown_tools() {
     .unwrap();
     assert_eq!(actions[0].command, "pwd");
     assert!(parse_toolcall_actions(&[]).is_err());
-    assert!(parse_toolcall_actions(&[json!({
-        "id": "call_1", "function": {"name": "other", "arguments": "{}"}
-    })])
-    .is_err());
+    assert!(
+        parse_toolcall_actions(&[json!({
+            "id": "call_1", "function": {"name": "other", "arguments": "{}"}
+        })])
+        .is_err()
+    );
 }

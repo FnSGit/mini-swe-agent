@@ -1,10 +1,14 @@
 use crate::context::{
-    ContextInput, ContextManager, ContextResult, N_PRESERVED_MESSAGES,
-    estimate_context_tokens, estimate_tokens, is_assistant_message, preserved_prefix,
+    ContextInput, ContextManager, ContextResult, N_PRESERVED_MESSAGES, estimate_context_tokens,
+    estimate_tokens, is_assistant_message, preserved_prefix,
 };
 use crate::trajectory::Message;
 
-pub fn find_truncation_start(messages: &[Message], start: usize, budget_tokens: i64) -> Option<usize> {
+pub fn find_truncation_start(
+    messages: &[Message],
+    start: usize,
+    budget_tokens: i64,
+) -> Option<usize> {
     let start = start.max(N_PRESERVED_MESSAGES);
     let candidates: Vec<usize> = (start..messages.len())
         .filter(|index| is_assistant_message(&messages[*index]))
@@ -19,7 +23,10 @@ pub fn find_truncation_start(messages: &[Message], start: usize, budget_tokens: 
         .rev()
         .zip(candidates[1..].iter().rev())
     {
-        kept_tokens += messages[*prev..*current].iter().map(estimate_tokens).sum::<i64>();
+        kept_tokens += messages[*prev..*current]
+            .iter()
+            .map(estimate_tokens)
+            .sum::<i64>();
         if kept_tokens > budget_tokens {
             break;
         }

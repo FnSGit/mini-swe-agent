@@ -1,6 +1,3 @@
-This is mini-swe-agent version 3.1.0.
-Check the v2 migration guide at https://klieret.short.gy/mini-v2-migration
-Loading global config from '/home/fengshuai/.config/mini-swe-agent/.env'
                                                                                 
  Usage: python -m minisweagent.run.utilities.config [OPTIONS] COMMAND [ARGS]... 
                                                                                 
@@ -8,7 +5,7 @@ Loading global config from '/home/fengshuai/.config/mini-swe-agent/.env'
                                                                                 
  You can also directly edit the `.env` file in the config directory.            
                                                                                 
- It is located at /home/fengshuai/.config/mini-swe-agent/.env.                  
+ It is located at /tmp/mini-swe-agent-record-global/.env.                       
                                                                                 
 ╭─ Options ────────────────────────────────────────────────────────────────────╮
 │ --help        <bool>  Show this message and exit.                            │

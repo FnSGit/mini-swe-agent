@@ -5,7 +5,9 @@ use serde_json::{Value, json};
 use std::path::PathBuf;
 
 fn repo_path(path: &str) -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../").join(path)
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../")
+        .join(path)
 }
 
 fn write_json(dir: &tempfile::TempDir, name: &str, value: &Value) -> PathBuf {

@@ -89,7 +89,11 @@ impl ContextManager {
         &self.config
     }
 
-    pub async fn prepare(&mut self, input: ContextInput<'_>, model: &dyn Model) -> Result<ContextResult> {
+    pub async fn prepare(
+        &mut self,
+        input: ContextInput<'_>,
+        model: &dyn Model,
+    ) -> Result<ContextResult> {
         match self.config.kind {
             ContextKind::Full => Ok(full::prepare(input.messages)),
             ContextKind::Truncate => Ok(truncate::prepare(self, &input)),
@@ -112,11 +116,7 @@ impl ContextManager {
 
 pub fn is_assistant_message(message: &Message) -> bool {
     message.role == "assistant"
-        || message
-            .fields
-            .get("object")
-            .and_then(Value::as_str)
-            == Some("response")
+        || message.fields.get("object").and_then(Value::as_str) == Some("response")
 }
 
 pub fn get_total_tokens(message: &Message) -> Option<i64> {
@@ -125,15 +125,16 @@ pub fn get_total_tokens(message: &Message) -> Option<i64> {
     } else {
         message.extra.get("response").cloned()
     };
-    response?
-        .get("usage")?
-        .get("total_tokens")?
-        .as_i64()
+    response?.get("usage")?.get("total_tokens")?.as_i64()
 }
 
 pub fn estimate_tokens(message: &Message) -> i64 {
     let payload = if message.fields.get("object").and_then(Value::as_str) == Some("response") {
-        message.fields.get("output").cloned().unwrap_or_else(|| json!([]))
+        message
+            .fields
+            .get("output")
+            .cloned()
+            .unwrap_or_else(|| json!([]))
     } else {
         let mut value = message.to_value();
         if let Some(object) = value.as_object_mut() {

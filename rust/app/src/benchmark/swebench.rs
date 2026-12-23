@@ -132,7 +132,12 @@ fn write_preds(path: &Path, value: &Value) -> Result<()> {
         .with_context(|| format!("failed to write {}", path.display()))
 }
 
-pub fn update_preds_file(path: &Path, instance_id: &str, model_name: &str, result: &str) -> Result<()> {
+pub fn update_preds_file(
+    path: &Path,
+    instance_id: &str,
+    model_name: &str,
+    result: &str,
+) -> Result<()> {
     let mut data = read_preds(path);
     if !data.is_object() {
         data = Value::Object(Map::new());

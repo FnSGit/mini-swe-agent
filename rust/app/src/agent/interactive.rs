@@ -130,11 +130,10 @@ impl<M: Model, E: Environment> InteractiveAgent<M, E> {
     pub fn interrupt(&mut self, message: &str) {
         let mut extra = JsonMap::new();
         extra.insert("interrupt_type".into(), json!("UserInterruption"));
-        self.inner.add_messages(vec![Message::new(
-            "user",
-            json!(format!("Interrupted by user: {message}")),
-        )
-        .with_extra(extra)]);
+        self.inner.add_messages(vec![
+            Message::new("user", json!(format!("Interrupted by user: {message}")))
+                .with_extra(extra),
+        ]);
     }
 
     fn add_rejection(&mut self, comment: &str) {

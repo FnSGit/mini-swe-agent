@@ -42,8 +42,8 @@ fn key_value_spec_to_nested_dict(config_spec: &str) -> Result<Value> {
     let (key, raw_value) = config_spec
         .split_once('=')
         .context("config spec is missing '='")?;
-    let value = serde_json::from_str(raw_value)
-        .unwrap_or_else(|_| Value::String(raw_value.to_string()));
+    let value =
+        serde_json::from_str(raw_value).unwrap_or_else(|_| Value::String(raw_value.to_string()));
     let keys: Vec<&str> = key.split('.').collect();
     if keys.iter().any(|part| part.is_empty()) {
         bail!("Invalid config spec {config_spec:?}: empty config key");

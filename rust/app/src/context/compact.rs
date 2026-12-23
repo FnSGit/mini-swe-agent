@@ -60,7 +60,10 @@ pub async fn prepare(
     }
     let mut summary_context = input.template_vars.as_object().cloned().unwrap_or_default();
     summary_context.insert("summary".into(), Value::String(summary));
-    let content = render(&manager.config.summary_template, &Value::Object(summary_context))?;
+    let content = render(
+        &manager.config.summary_template,
+        &Value::Object(summary_context),
+    )?;
     let mut extra = JsonMap::new();
     extra.insert(
         "compaction".into(),

@@ -32,5 +32,6 @@
     "mini-extra-unknown-subcommand",
     "deterministic-submit",
     "deterministic-config-error"
-  ]
+  ],
+  "stderr": "status-only"
 }

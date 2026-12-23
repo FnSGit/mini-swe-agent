@@ -5,7 +5,9 @@ use serde_json::{Value, json};
 use std::path::PathBuf;
 
 fn repo_path(path: &str) -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../").join(path)
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../")
+        .join(path)
 }
 
 #[test]
@@ -16,7 +18,11 @@ fn golden_trajectory_round_trips_byte_for_byte() {
         let value: Value = serde_json::from_str(&original).unwrap();
         let out = tempfile::NamedTempFile::new().unwrap();
         write_trajectory(out.path(), &value).unwrap();
-        assert_eq!(std::fs::read_to_string(out.path()).unwrap(), original, "{name}");
+        assert_eq!(
+            std::fs::read_to_string(out.path()).unwrap(),
+            original,
+            "{name}"
+        );
     }
 }
 
@@ -26,7 +32,10 @@ fn trajectory_json_escapes_non_ascii_like_python() {
     let out = tempfile::NamedTempFile::new().unwrap();
     write_trajectory(out.path(), &value).unwrap();
     let written = std::fs::read_to_string(out.path()).unwrap();
-    assert!(written.contains(r#""text": "\u4f60\u597d\ud83d\ude42""#), "{written}");
+    assert!(
+        written.contains(r#""text": "\u4f60\u597d\ud83d\ude42""#),
+        "{written}"
+    );
     assert!(written.contains(r#""\u00e9": 1"#), "{written}");
     assert!(!written.contains('你'));
 }
@@ -36,14 +45,23 @@ fn trajectory_json_preserves_object_insertion_order() {
     let value: Value = serde_json::from_str(r#"{"z":1,"a":2,"m":3}"#).unwrap();
     let out = tempfile::NamedTempFile::new().unwrap();
     write_trajectory(out.path(), &value).unwrap();
-    assert_eq!(std::fs::read_to_string(out.path()).unwrap(), "{\n  \"z\": 1,\n  \"a\": 2,\n  \"m\": 3\n}");
+    assert_eq!(
+        std::fs::read_to_string(out.path()).unwrap(),
+        "{\n  \"z\": 1,\n  \"a\": 2,\n  \"m\": 3\n}"
+    );
 }
 
 #[test]
 fn legacy_type_constants_remain_python_dotted_paths() {
     assert_eq!(AGENT_TYPE, "minisweagent.agents.default.DefaultAgent");
-    assert_eq!(DEFAULT_MODEL_TYPE, "minisweagent.models.litellm_model.LitellmModel");
-    assert_eq!(LOCAL_ENVIRONMENT_TYPE, "minisweagent.environments.local.LocalEnvironment");
+    assert_eq!(
+        DEFAULT_MODEL_TYPE,
+        "minisweagent.models.litellm_model.LitellmModel"
+    );
+    assert_eq!(
+        LOCAL_ENVIRONMENT_TYPE,
+        "minisweagent.environments.local.LocalEnvironment"
+    );
 }
 
 #[test]

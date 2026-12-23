@@ -5,7 +5,7 @@
   },
   "cases": {
     "config-help": {
-      "digest": "10f5aab9a32aeb9e4fd6499973da37d757490a1922d6b1bf67258346980866d8",
+      "digest": "2acfc3478ab7e3f5e2dd374be49829aa3e46314454a9d8bc748b3abbec1ee8f1",
       "wild": []
     },
     "deterministic-config-error": {
@@ -17,63 +17,63 @@
       "wild": []
     },
     "hello-world-help": {
-      "digest": "19acb39915830aba6e7cffd486a670cb09483d4612aaad0abdf04726790c588f",
+      "digest": "711b080c023b386b7707c36d72ae2a06136f18f456028da9f9779cd4dbe6fae0",
       "wild": []
     },
     "inspector-help": {
-      "digest": "953928475863ee3a01f6e7e411cadf7bb3aafb73f42fdd52e3f528ad4168dc0a",
+      "digest": "047d6b124df1ad637f8072fb462296a9ded60852a904a1e4fc0d4bbcdbe91a46",
       "wild": []
     },
     "mini-extra-config-help": {
-      "digest": "64804b7f80cc1e2c57bc7fcf101490e6dd87b0151a5ab7c2073d3a2cdf41f7fc",
+      "digest": "12cf7b7738e58a253b4801a698ba8ecd526d9bf25f3b5cf355dee12d08016ec3",
       "wild": []
     },
     "mini-extra-help": {
-      "digest": "facb14e8e0119c406bebf7561bbfe64cece6341b1582e20b2ba26c6e989b6be0",
+      "digest": "29b16a97b81a6380809a7adfff9c139bb28fef0f2781597417f7c2a6f223f30f",
       "wild": []
     },
     "mini-extra-inspect-help": {
-      "digest": "a9f1f990746a7fb49a71e2dd29df25aa4f040ad2a1755dd133f4f69d2cb4fd48",
+      "digest": "979528e34bb1ec6a373ec87d15f0d6e86ebdf739590ce2652c9a74c3f50a1b5e",
       "wild": []
     },
     "mini-extra-programbench-help": {
-      "digest": "f7d925bab3b93b8f33aa760862f1e35571e4085ad17d1790d926cf009c464338",
+      "digest": "9674c6079d9d0c9ea832c964e79b8b5412f4bb8dcfc91bed2cee6d36e499d0ac",
       "wild": []
     },
     "mini-extra-swebench-help": {
-      "digest": "2a07664cb11e23392f512a583a6ecfa7c5f961e91c2bcf754c202d8871ce9a90",
+      "digest": "ba00cec64d5a97644f1cbf4fa7d3b71d38f3e97a7cd0a3d989d20589095b187c",
       "wild": []
     },
     "mini-extra-swebench-single-help": {
-      "digest": "2b6d401e0444a6ced86777d7417520b5f67e5bfb6a8307067179adcb66176073",
+      "digest": "473bf89a8ae324b89f1d7f07e6fca3f2993a32bf3b3589b5f5f37ea87ef4d852",
       "wild": []
     },
     "mini-extra-unknown-subcommand": {
-      "digest": "52e94bfb4d5b2176282fd36d97ade39a46b0cf33359dbb0f1b2a6e988e63a2cb",
+      "digest": "2738975853dd2cf4022f5ffd6199d4ab2e5a74aac852e1c59ea35bffe51062c0",
       "wild": []
     },
     "mini-help": {
-      "digest": "43c6741c57a374652cd14de016992c2b6d6e2f1f6385a09fb2103aad375d0bdf",
+      "digest": "3da6907e80519200d265f5ec302ccf1524fabcce7ccf2580f6ee30793cee31b1",
       "wild": []
     },
     "mini-missing-option-value": {
-      "digest": "9838ed3d440fb4ccb72fe266ec410a70927049f5129e92b6d6ae962028780395",
+      "digest": "321e73a0c83c92b5e4156e77004060fb66cffd411666df37f69eda8dc50b4ab2",
       "wild": []
     },
     "mini-unknown-option": {
-      "digest": "a81d1bd6b8e639367988b4975a3c879a07b2ed25c33980bb91733e21171256a3",
+      "digest": "82e52e98131dc5bea9aacb2b3301c57fa795b63afcd080de02ead8dd2bf81799",
       "wild": []
     },
     "programbench-help": {
-      "digest": "16f8087f6ed84e894c6759b24e1343da2c7471b7f2fc5cb2e7b79d5f6af10dcd",
+      "digest": "b438c48b1e1e3feecd9ab64da918c4775c8c5d1f4350251444ab51c0881cbf31",
       "wild": []
     },
     "swebench-help": {
-      "digest": "3afe62335808e349129660bf72d8df90a2e7ede6467fd7ec3db303fc293c103a",
+      "digest": "49b71c56958c2f3af6c33069fb38540db014c82962716cc24002fa22da3c280b",
       "wild": []
     },
     "swebench-single-help": {
-      "digest": "77911a1e17165b66edfaf6c23f773f7b024a23aae0dc024ff3ed38f1de8941de",
+      "digest": "67791d01856039da66a7726c1a121eda41d3e7f7088bcd421fd2b84ec0037f4d",
       "wild": []
     }
   }

@@ -1,6 +1,4 @@
-use crate::environment::{
-    Action, Environment, ExecOptions, ExecutionOutput, apply_submit_marker,
-};
+use crate::environment::{Action, Environment, ExecOptions, ExecutionOutput, apply_submit_marker};
 use anyhow::{Context, Result, bail};
 use async_trait::async_trait;
 use base64::Engine as _;
@@ -295,7 +293,10 @@ impl Environment for ContreeEnvironment {
         };
         let metadata = operation.get("metadata").cloned().unwrap_or(Value::Null);
         let state = metadata.get("state").cloned().unwrap_or(Value::Null);
-        let timed_out = state.get("timed_out").and_then(Value::as_bool).unwrap_or(false);
+        let timed_out = state
+            .get("timed_out")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
         let returncode = state.get("exit_code").and_then(Value::as_i64).unwrap_or(-1) as i32;
         let stdout = decode_stream(metadata.get("stdout").unwrap_or(&Value::Null));
         let stderr = decode_stream(metadata.get("stderr").unwrap_or(&Value::Null));

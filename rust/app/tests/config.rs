@@ -50,5 +50,8 @@ fn config_spec_loads_yaml_file() {
     let mut file = tempfile::NamedTempFile::new().unwrap();
     writeln!(file, "agent:\n  step_limit: 7\nmodel:\n  model_name: prime").unwrap();
     let value = get_config_from_spec(file.path().to_str().unwrap()).unwrap();
-    assert_eq!(value, json!({"agent": {"step_limit": 7}, "model": {"model_name": "prime"}}));
+    assert_eq!(
+        value,
+        json!({"agent": {"step_limit": 7}, "model": {"model_name": "prime"}})
+    );
 }

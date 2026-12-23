@@ -2,9 +2,7 @@ use async_trait::async_trait;
 use mini_swe_agent::agent::{AgentConfig, DefaultAgent};
 use mini_swe_agent::context::ContextConfig;
 use mini_swe_agent::environment::{LocalEnvironment, LocalEnvironmentConfig};
-use mini_swe_agent::model::{
-    DeterministicModel, DeterministicModelConfig, FormatError, Model,
-};
+use mini_swe_agent::model::{DeterministicModel, DeterministicModelConfig, FormatError, Model};
 use mini_swe_agent::trajectory::Message;
 use serde_json::{Map, Value, json};
 use std::path::PathBuf;
@@ -91,7 +89,8 @@ async fn run_executes_actions_submits_and_saves_compatible_trajectory() {
 async fn step_limit_produces_limits_exceeded() {
     let mut cfg = config(None);
     cfg.step_limit = 1;
-    let mut agent = DefaultAgent::new(model(vec![action_message(&["echo hi"], 1.0)]), env(), cfg).unwrap();
+    let mut agent =
+        DefaultAgent::new(model(vec![action_message(&["echo hi"], 1.0)]), env(), cfg).unwrap();
     let result = agent.run("task", json!({})).await.unwrap();
     assert_eq!(result["exit_status"], "LimitsExceeded");
     assert_eq!(agent.n_calls, 1);
@@ -101,7 +100,8 @@ async fn step_limit_produces_limits_exceeded() {
 async fn cost_limit_produces_limits_exceeded() {
     let mut cfg = config(None);
     cfg.cost_limit = 0.5;
-    let mut agent = DefaultAgent::new(model(vec![action_message(&["echo hi"], 1.0)]), env(), cfg).unwrap();
+    let mut agent =
+        DefaultAgent::new(model(vec![action_message(&["echo hi"], 1.0)]), env(), cfg).unwrap();
     let result = agent.run("task", json!({})).await.unwrap();
     assert_eq!(result["exit_status"], "LimitsExceeded");
 }
@@ -249,4 +249,3 @@ async fn wall_time_limit_produces_time_exceeded() {
     let result = agent.run("task", json!({})).await.unwrap();
     assert_eq!(result["exit_status"], "TimeExceeded");
 }
-

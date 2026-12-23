@@ -1,3 +1,4 @@
+use mini_swe_agent::environment::bubblewrap::{BubblewrapEnvironment, BubblewrapEnvironmentConfig};
 use mini_swe_agent::environment::contree::{ContreeConfig, ContreeEnvironment};
 use mini_swe_agent::environment::docker::{DockerEnvironment, DockerEnvironmentConfig};
 use mini_swe_agent::environment::singularity::{
@@ -5,7 +6,6 @@ use mini_swe_agent::environment::singularity::{
 };
 use mini_swe_agent::environment::swerex::{SweRexConfig, SweRexEnvironment};
 use mini_swe_agent::environment::{Action, Environment, ExecOptions};
-use mini_swe_agent::environment::bubblewrap::{BubblewrapEnvironment, BubblewrapEnvironmentConfig};
 use std::collections::BTreeMap;
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
@@ -110,7 +110,12 @@ async fn bubblewrap_builds_sandbox_argv() {
         env: BTreeMap::from([("FOO".into(), "bar".into())]),
         timeout: Duration::from_secs(5),
         executable: executable.display().to_string(),
-        wrapper_args: vec!["--unshare-user-try".into(), "--ro-bind".into(), "/usr".into(), "/usr".into()],
+        wrapper_args: vec![
+            "--unshare-user-try".into(),
+            "--ro-bind".into(),
+            "/usr".into(),
+            "/usr".into(),
+        ],
     })
     .unwrap();
     let output = env
@@ -164,7 +169,9 @@ async fn contree_imports_image_and_executes_via_operations() {
         .and(path("/v1/images/import"))
         .and(header("authorization", "Bearer tok"))
         .and(header("project", "proj"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({"uuid": "op-import"})))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_json(serde_json::json!({"uuid": "op-import"})),
+        )
         .mount(&server)
         .await;
     Mock::given(method("GET"))
@@ -178,7 +185,9 @@ async fn contree_imports_image_and_executes_via_operations() {
         .await;
     Mock::given(method("POST"))
         .and(path("/v1/instances"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({"uuid": "op-run"})))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_json(serde_json::json!({"uuid": "op-run"})),
+        )
         .mount(&server)
         .await;
     Mock::given(method("GET"))
@@ -217,4 +226,3 @@ async fn contree_imports_image_and_executes_via_operations() {
     assert_eq!(output.returncode, 0);
     assert_eq!(output.output, "hello");
 }
-

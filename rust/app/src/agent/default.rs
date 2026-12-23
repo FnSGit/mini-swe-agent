@@ -1,12 +1,8 @@
 use crate::config::recursive_merge;
-use crate::context::{
-    ContextConfig, ContextInput, ContextKind, ContextManager,
-};
+use crate::context::{ContextConfig, ContextInput, ContextKind, ContextManager};
 use crate::environment::{Action, Environment, ExecOptions};
 use crate::model::{FormatError, Model};
-use crate::trajectory::{
-    AGENT_TYPE, JsonMap, Message, write_trajectory,
-};
+use crate::trajectory::{AGENT_TYPE, JsonMap, Message, write_trajectory};
 use anyhow::{Context, Result};
 use minijinja::{Environment as JinjaEnvironment, UndefinedBehavior};
 use serde_json::{Map, Value, json};
@@ -143,7 +139,9 @@ impl<M: Model, E: Environment> DefaultAgent<M, E> {
         extra.insert("exit_status".into(), json!("Error"));
         extra.insert("submission".into(), json!(""));
         extra.insert("exception_str".into(), json!(error.to_string()));
-        self.add_messages(vec![Message::new("exit", json!(error.to_string())).with_extra(extra)])
+        self.add_messages(vec![
+            Message::new("exit", json!(error.to_string())).with_extra(extra),
+        ])
     }
 
     pub(crate) fn begin_run(&mut self, task: &str, extra_vars: Value) -> Result<()> {
@@ -154,8 +152,10 @@ impl<M: Model, E: Environment> DefaultAgent<M, E> {
         let system = self.render_template(&self.config.system_template, &json!({}))?;
         let instance = self.render_template(&self.config.instance_template, &json!({}))?;
         self.add_messages(vec![
-            self.model.format_message("system", json!(system), JsonMap::new()),
-            self.model.format_message("user", json!(instance), JsonMap::new()),
+            self.model
+                .format_message("system", json!(system), JsonMap::new()),
+            self.model
+                .format_message("user", json!(instance), JsonMap::new()),
         ]);
         Ok(())
     }
@@ -214,7 +214,8 @@ impl<M: Model, E: Environment> DefaultAgent<M, E> {
             self.add_messages(vec![message.clone()]);
             return Ok(message);
         }
-        if self.config.wall_time_limit_seconds > 0 && elapsed >= self.config.wall_time_limit_seconds {
+        if self.config.wall_time_limit_seconds > 0 && elapsed >= self.config.wall_time_limit_seconds
+        {
             let message = Self::exit_message("TimeExceeded", "TimeExceeded", "");
             self.add_messages(vec![message.clone()]);
             return Ok(message);
@@ -230,13 +231,24 @@ impl<M: Model, E: Environment> DefaultAgent<M, E> {
         let context_result = self.context.prepare(input, &self.model).await?;
         if let Some(response) = context_result.summary_response {
             self.n_calls += 1;
-            self.cost += response.extra.get("cost").and_then(Value::as_f64).unwrap_or(0.0);
+            self.cost += response
+                .extra
+                .get("cost")
+                .and_then(Value::as_f64)
+                .unwrap_or(0.0);
         }
         if let Some(new_message) = context_result.new_message {
             self.add_messages(vec![new_message]);
         }
-        let message = self.model.query(&context_result.messages, &json!({})).await?;
-        self.cost += message.extra.get("cost").and_then(Value::as_f64).unwrap_or(0.0);
+        let message = self
+            .model
+            .query(&context_result.messages, &json!({}))
+            .await?;
+        self.cost += message
+            .extra
+            .get("cost")
+            .and_then(Value::as_f64)
+            .unwrap_or(0.0);
         self.add_messages(vec![message.clone()]);
         Ok(message)
     }

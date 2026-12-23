@@ -4,8 +4,10 @@ use crate::inspector::load::{Trajectory, get_content_string, load_trajectory, sa
 use anyhow::Result;
 use crossterm::cursor;
 use crossterm::event::{self, Event, KeyCode, KeyEventKind};
-use crossterm::terminal::{EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode};
 use crossterm::execute;
+use crossterm::terminal::{
+    EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode,
+};
 use ratatui::backend::CrosstermBackend;
 use ratatui::layout::{Constraint, Direction, Layout};
 use ratatui::style::{Color, Style};
@@ -38,7 +40,9 @@ impl InspectorState {
     }
 
     pub fn n_steps(&self) -> usize {
-        self.current().map(|trajectory| trajectory.steps.len()).unwrap_or(0)
+        self.current()
+            .map(|trajectory| trajectory.steps.len())
+            .unwrap_or(0)
     }
 
     pub fn next_step(&mut self) {
@@ -128,11 +132,7 @@ pub fn draw_ui(frame: &mut Frame, state: &InspectorState) {
         .constraints([Constraint::Min(0), Constraint::Length(1)])
         .split(frame.size());
     let paragraph = Paragraph::new(Text::from(state.content_lines()))
-        .block(
-            Block::default()
-                .borders(Borders::ALL)
-                .title(state.title()),
-        )
+        .block(Block::default().borders(Borders::ALL).title(state.title()))
         .wrap(Wrap { trim: false })
         .scroll((state.scroll, 0));
     frame.render_widget(paragraph, areas[0]);
@@ -142,7 +142,10 @@ pub fn draw_ui(frame: &mut Frame, state: &InspectorState) {
     );
 }
 
-fn event_loop(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>, state: &mut InspectorState) -> Result<()> {
+fn event_loop(
+    terminal: &mut Terminal<CrosstermBackend<io::Stdout>>,
+    state: &mut InspectorState,
+) -> Result<()> {
     loop {
         terminal.draw(|frame| draw_ui(frame, state))?;
         if !event::poll(Duration::from_millis(100))? {

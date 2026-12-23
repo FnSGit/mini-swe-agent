@@ -12,7 +12,11 @@ pub fn copy_submission_from_docker(
         std::fs::create_dir_all(parent)?;
     }
     let status = Command::new(executable)
-        .args(["cp", &format!("{container_id}:{source}"), &destination.display().to_string()])
+        .args([
+            "cp",
+            &format!("{container_id}:{source}"),
+            &destination.display().to_string(),
+        ])
         .status()
         .with_context(|| format!("failed to invoke {executable} cp"))?;
     if !status.success() {

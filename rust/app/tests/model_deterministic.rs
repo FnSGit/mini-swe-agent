@@ -16,7 +16,10 @@ async fn deterministic_model_returns_outputs_in_order_and_tracks_cost() {
     })
     .unwrap();
     assert_eq!(model.query(&[], &json!({})).await.unwrap().content, "first");
-    assert_eq!(model.query(&[], &json!({})).await.unwrap().content, "second");
+    assert_eq!(
+        model.query(&[], &json!({})).await.unwrap().content,
+        "second"
+    );
     assert_eq!(model.context_window(), 42);
     assert_eq!(model.stats().lock().unwrap().calls, 2);
     assert_eq!(model.stats().lock().unwrap().cost, 0.5);
@@ -32,8 +35,8 @@ async fn deterministic_model_formats_observation_messages() {
         observation_template: "{{ output.returncode }}:{{ output.output }}".into(),
     })
     .unwrap();
-    let action_message = Message::new("assistant", json!(""))
-        .with_extra(serde_json::Map::from_iter([(
+    let action_message =
+        Message::new("assistant", json!("")).with_extra(serde_json::Map::from_iter([(
             "actions".into(),
             json!([{"command": "echo hi", "tool_call_id": "call_1"}]),
         )]));

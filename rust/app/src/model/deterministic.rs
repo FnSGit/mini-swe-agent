@@ -2,7 +2,7 @@ use crate::model::actions::{
     DEFAULT_OBSERVATION_TEMPLATE, format_observation_messages as format_observations,
 };
 use crate::model::{Model, SharedModelStats, shared_stats};
-use crate::trajectory::{Message, JsonMap};
+use crate::trajectory::{JsonMap, Message};
 use anyhow::{Result, bail};
 use async_trait::async_trait;
 use serde_json::{Value, json};
@@ -62,12 +62,10 @@ impl Model for DeterministicModel {
             *current += 1;
             index
         };
-        let output = self
-            .config
-            .outputs
-            .get(index)
-            .cloned()
-            .ok_or_else(|| anyhow::anyhow!("deterministic model exhausted at output {index}"))?;
+        let output =
+            self.config.outputs.get(index).cloned().ok_or_else(|| {
+                anyhow::anyhow!("deterministic model exhausted at output {index}")
+            })?;
         self.stats.lock().unwrap().record(self.config.cost_per_call);
         Ok(output)
     }

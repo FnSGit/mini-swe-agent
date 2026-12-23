@@ -1,0 +1,34 @@
+                                                                                
+ Usage: python -m minisweagent.run.benchmarks.programbench [OPTIONS]            
+                                                                                
+ Run mini-SWE-agent on ProgramBench instances.                                  
+                                                                                
+ Requires programbench to be installed (pip install programbench).              
+ Output is compatible with programbench eval.                                   
+                                                                                
+╭─ Options ────────────────────────────────────────────────────────────────────╮
+│ --help        <bool>  Show this message and exit.                            │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭─ Data selection ─────────────────────────────────────────────────────────────╮
+│ --slice                <str>   Slice specification (e.g., '0:5' for first 5  │
+│                                instances)                                    │
+│ --filter               <str>   Filter instance IDs by regex                  │
+│ --shuffle              <bool>  Shuffle instances                             │
+│ --redo-existing        <bool>  Redo existing instances                       │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭─ Basic ──────────────────────────────────────────────────────────────────────╮
+│ --output   -o      <str>        Output directory                             │
+│ --workers  -w      <int>        Number of worker threads for parallel        │
+│                                 processing                                   │
+│                                 [default: 1]                                 │
+│ --model    -m      <str>        Model to use                                 │
+│ --config   -c      <list[str]>  Config files (merged left to right)          │
+│                                 [default:                                    │
+│                                 /home/fengshuai/orca/workspaces/mini-swe-ag… │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭─ Advanced ───────────────────────────────────────────────────────────────────╮
+│ --model-class              <str>  Model class to use                         │
+│ --environment-class        <str>  Environment type (e.g., docker,            │
+│                                   singularity)                               │
+╰──────────────────────────────────────────────────────────────────────────────╯
+

@@ -1,6 +1,6 @@
 use mini_swe_agent::benchmark::dataset::{load_instances, load_local_instances};
-use mini_swe_agent::benchmark::progress::RunBatchProgressManager;
 use mini_swe_agent::benchmark::programbench::copy_submission_from_docker;
+use mini_swe_agent::benchmark::progress::RunBatchProgressManager;
 use mini_swe_agent::benchmark::swebench::{
     dataset_path, filter_existing_instances, filter_instances, get_swebench_docker_image_name,
     prepare_environment_config, remove_from_preds_file, render_startup_command, update_preds_file,
@@ -14,11 +14,7 @@ fn dataset_mapping_and_local_loading() {
     assert_eq!(dataset_path("custom/path"), "custom/path");
     let dir = tempfile::tempdir().unwrap();
     let jsonl = dir.path().join("instances.jsonl");
-    std::fs::write(
-        &jsonl,
-        "{\"instance_id\":\"a\"}\n{\"instance_id\":\"b\"}\n",
-    )
-    .unwrap();
+    std::fs::write(&jsonl, "{\"instance_id\":\"a\"}\n{\"instance_id\":\"b\"}\n").unwrap();
     let rows = load_local_instances(&jsonl).unwrap();
     assert_eq!(rows.len(), 2);
     assert_eq!(rows[0]["instance_id"], "a");
@@ -29,7 +25,9 @@ fn dataset_mapping_and_local_loading() {
 #[test]
 fn swebench_image_name_matches_python_rules() {
     assert_eq!(
-        get_swebench_docker_image_name(&json!({"image_name": "custom/image:tag", "instance_id": "x"})),
+        get_swebench_docker_image_name(
+            &json!({"image_name": "custom/image:tag", "instance_id": "x"})
+        ),
         "custom/image:tag"
     );
     assert_eq!(
@@ -37,7 +35,9 @@ fn swebench_image_name_matches_python_rules() {
         "docker.io/swebench/sweb.eval.x86_64.swe-agent_1776_test-repo_1776_1:latest"
     );
     assert_eq!(
-        get_swebench_docker_image_name(&json!({"image_name": null, "instance_id": "django__django__4.0"})),
+        get_swebench_docker_image_name(
+            &json!({"image_name": null, "instance_id": "django__django__4.0"})
+        ),
         "docker.io/swebench/sweb.eval.x86_64.django_1776_django_1776_4.0:latest"
     );
 }
@@ -56,7 +56,10 @@ fn filters_slices_and_deterministically_shuffles_instances() {
     let shuffled2 = filter_instances(instances.clone(), "", "", true);
     assert_eq!(shuffled1, shuffled2);
     assert_ne!(shuffled1, instances);
-    assert_eq!(filter_instances(vec![], ".*", "0:5", true), Vec::<Value>::new());
+    assert_eq!(
+        filter_instances(vec![], ".*", "0:5", true),
+        Vec::<Value>::new()
+    );
 }
 
 #[test]
@@ -92,7 +95,10 @@ fn environment_config_is_not_mutated_and_startup_renders() {
         &json!({"environment": {"environment_class": "singularity"}}),
         &instance,
     );
-    assert_eq!(singularity["environment"]["image"], "docker://custom/image:tag");
+    assert_eq!(
+        singularity["environment"]["image"],
+        "docker://custom/image:tag"
+    );
 }
 
 #[test]
@@ -110,7 +116,10 @@ fn progress_manager_writes_expected_yaml() {
     manager.save_overview_data_yaml().unwrap();
     let text = std::fs::read_to_string(&path).unwrap();
     let data: Value = serde_yaml_ng::from_str(&text).unwrap();
-    assert_eq!(data["instances_by_exit_status"]["success"], json!(["a", "b"]));
+    assert_eq!(
+        data["instances_by_exit_status"]["success"],
+        json!(["a", "b"])
+    );
     assert_eq!(
         data["instances_by_exit_status"]["Uncaught ValueError"],
         json!(["c"])

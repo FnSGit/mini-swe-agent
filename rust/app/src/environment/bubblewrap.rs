@@ -1,7 +1,5 @@
 use crate::environment::process::run_process;
-use crate::environment::{
-    Action, Environment, ExecOptions, ExecutionOutput, apply_submit_marker,
-};
+use crate::environment::{Action, Environment, ExecOptions, ExecutionOutput, apply_submit_marker};
 use async_trait::async_trait;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;

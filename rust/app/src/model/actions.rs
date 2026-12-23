@@ -58,9 +58,8 @@ pub fn parse_toolcall_actions(tool_calls: &[Value]) -> Result<Vec<Action>, Forma
             .get("arguments")
             .and_then(Value::as_str)
             .unwrap_or("");
-        let parsed: Value = serde_json::from_str(arguments).map_err(|error| {
-            FormatError(format!("Error parsing tool call arguments: {error}."))
-        })?;
+        let parsed: Value = serde_json::from_str(arguments)
+            .map_err(|error| FormatError(format!("Error parsing tool call arguments: {error}.")))?;
         let mut errors = Vec::new();
         if name != "bash" {
             errors.push(format!("Unknown tool '{name}'."));
@@ -129,7 +128,10 @@ pub fn format_observation_messages(
             .as_ref()
             .and_then(|template| template.render(Value::Object(context.clone())).ok())
             .unwrap_or_else(|| {
-                let code = output.get("returncode").and_then(Value::as_i64).unwrap_or(-1);
+                let code = output
+                    .get("returncode")
+                    .and_then(Value::as_i64)
+                    .unwrap_or(-1);
                 let text = output.get("output").and_then(Value::as_str).unwrap_or("");
                 format!("<returncode>{code}</returncode>\n<output>\n{text}</output>")
             });
@@ -144,10 +146,12 @@ pub fn format_observation_messages(
         );
         extra.insert(
             "timestamp".into(),
-            json!(std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map(|d| d.as_secs_f64())
-                .unwrap_or(0.0)),
+            json!(
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_secs_f64())
+                    .unwrap_or(0.0)
+            ),
         );
         extra.insert(
             "exception_info".into(),

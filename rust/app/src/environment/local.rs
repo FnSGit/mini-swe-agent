@@ -1,6 +1,4 @@
-use crate::environment::{
-    Action, Environment, ExecOptions, ExecutionOutput, apply_submit_marker,
-};
+use crate::environment::{Action, Environment, ExecOptions, ExecutionOutput, apply_submit_marker};
 use crate::trajectory::LOCAL_ENVIRONMENT_TYPE;
 use async_trait::async_trait;
 use serde_json::{Map, Value, json};
@@ -50,7 +48,11 @@ fn error_type(error: &std::io::Error) -> &'static str {
     }
 }
 
-fn run_local(config: &LocalEnvironmentConfig, action: &Action, options: &ExecOptions) -> ExecutionOutput {
+fn run_local(
+    config: &LocalEnvironmentConfig,
+    action: &Action,
+    options: &ExecOptions,
+) -> ExecutionOutput {
     let cwd = options
         .cwd
         .clone()
@@ -164,7 +166,10 @@ impl Environment for LocalEnvironment {
 
     fn get_template_vars(&self) -> Value {
         let mut map = Map::new();
-        map.insert("cwd".into(), Value::String(self.config.cwd.display().to_string()));
+        map.insert(
+            "cwd".into(),
+            Value::String(self.config.cwd.display().to_string()),
+        );
         map.insert(
             "env".into(),
             Value::Object(
@@ -177,7 +182,10 @@ impl Environment for LocalEnvironment {
         );
         map.insert("timeout".into(), json!(self.config.timeout.as_secs()));
         map.insert("system".into(), Value::String(std::env::consts::OS.into()));
-        map.insert("machine".into(), Value::String(std::env::consts::ARCH.into()));
+        map.insert(
+            "machine".into(),
+            Value::String(std::env::consts::ARCH.into()),
+        );
         map.insert(
             "node".into(),
             Value::String(std::env::var("HOSTNAME").unwrap_or_default()),

@@ -1,7 +1,5 @@
 use crate::environment::process::run_process;
-use crate::environment::{
-    Action, Environment, ExecOptions, ExecutionOutput, apply_submit_marker,
-};
+use crate::environment::{Action, Environment, ExecOptions, ExecutionOutput, apply_submit_marker};
 use crate::trajectory::DOCKER_ENVIRONMENT_TYPE;
 use async_trait::async_trait;
 use serde_json::{Value, json};
@@ -30,7 +28,8 @@ impl Default for DockerEnvironmentConfig {
             env: BTreeMap::new(),
             forward_env: Vec::new(),
             timeout: Duration::from_secs(30),
-            executable: std::env::var("MSWEA_DOCKER_EXECUTABLE").unwrap_or_else(|_| "docker".into()),
+            executable: std::env::var("MSWEA_DOCKER_EXECUTABLE")
+                .unwrap_or_else(|_| "docker".into()),
             run_args: vec!["--rm".into()],
             container_timeout: "2h".into(),
             pull_timeout: Duration::from_secs(120),
@@ -54,7 +53,14 @@ impl DockerEnvironment {
                 .map(|d| d.as_nanos())
                 .unwrap_or(0)
         );
-        let mut args = vec!["run".to_string(), "-d".into(), "--name".into(), container_name, "-w".into(), config.cwd.clone()];
+        let mut args = vec![
+            "run".to_string(),
+            "-d".into(),
+            "--name".into(),
+            container_name,
+            "-w".into(),
+            config.cwd.clone(),
+        ];
         args.extend(config.run_args.clone());
         args.push(config.image.clone());
         args.push("sleep".into());

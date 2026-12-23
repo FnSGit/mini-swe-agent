@@ -113,7 +113,10 @@ impl SextantModel {
             .context("sextant request failed")?;
         let status = response.status();
         let headers = response.headers().clone();
-        let text = response.text().await.context("failed to read sextant response")?;
+        let text = response
+            .text()
+            .await
+            .context("failed to read sextant response")?;
         if !status.is_success() {
             bail!("sextant returned HTTP {status}: {text}");
         }
@@ -168,13 +171,17 @@ impl SextantModel {
         if let Some(token) = &self.config.admin_token {
             request = request.bearer_auth(token);
         }
-        let response = request.send().await.context("failed to fetch model prices")?;
+        let response = request
+            .send()
+            .await
+            .context("failed to fetch model prices")?;
         let status = response.status();
         let text = response.text().await?;
         if !status.is_success() {
             bail!("model-prices returned HTTP {status}: {text}");
         }
-        let prices: Value = serde_json::from_str(&text).context("model-prices returned invalid JSON")?;
+        let prices: Value =
+            serde_json::from_str(&text).context("model-prices returned invalid JSON")?;
         let row = prices
             .get("prices")
             .and_then(Value::as_array)
@@ -189,10 +196,17 @@ impl SextantModel {
         if !currency.eq_ignore_ascii_case("USD") {
             bail!("unsupported price currency {currency} for {provider}/{model}");
         }
-        let input = row.get("input").and_then(Value::as_f64).context("missing input price")?;
+        let input = row
+            .get("input")
+            .and_then(Value::as_f64)
+            .context("missing input price")?;
         let cache = row.get("cache").and_then(Value::as_f64).unwrap_or(0.0);
-        let output = row.get("output").and_then(Value::as_f64).context("missing output price")?;
-        let cost = (input_tokens * input + cache_tokens * cache + output_tokens * output) / 1_000_000.0;
+        let output = row
+            .get("output")
+            .and_then(Value::as_f64)
+            .context("missing output price")?;
+        let cost =
+            (input_tokens * input + cache_tokens * cache + output_tokens * output) / 1_000_000.0;
         if cost <= 0.0 {
             bail!("Cost must be > 0.0, got {cost}");
         }
@@ -232,10 +246,12 @@ impl Model for SextantModel {
         extra.insert("cost".into(), json!(cost));
         extra.insert(
             "timestamp".into(),
-            json!(SystemTime::now()
-                .duration_since(SystemTime::UNIX_EPOCH)
-                .map(|d| d.as_secs_f64())
-                .unwrap_or(0.0)),
+            json!(
+                SystemTime::now()
+                    .duration_since(SystemTime::UNIX_EPOCH)
+                    .map(|d| d.as_secs_f64())
+                    .unwrap_or(0.0)
+            ),
         );
         message.extra = extra;
         Ok(message)
@@ -262,10 +278,12 @@ impl Model for SextantModel {
         extra.insert("cost".into(), json!(cost));
         extra.insert(
             "timestamp".into(),
-            json!(SystemTime::now()
-                .duration_since(SystemTime::UNIX_EPOCH)
-                .map(|d| d.as_secs_f64())
-                .unwrap_or(0.0)),
+            json!(
+                SystemTime::now()
+                    .duration_since(SystemTime::UNIX_EPOCH)
+                    .map(|d| d.as_secs_f64())
+                    .unwrap_or(0.0)
+            ),
         );
         Ok(Message::new("assistant", content).with_extra(extra))
     }

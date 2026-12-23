@@ -76,10 +76,10 @@ fn load_hf_instances(dataset: &str, split: &str) -> Result<Vec<Value>> {
             }
         }
         offset += rows.len();
-        if let Some(total) = value.get("num_rows_total").and_then(Value::as_u64) {
-            if offset as u64 >= total {
-                break;
-            }
+        if let Some(total) = value.get("num_rows_total").and_then(Value::as_u64)
+            && offset as u64 >= total
+        {
+            break;
         }
     }
     Ok(instances)

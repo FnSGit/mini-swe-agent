@@ -100,13 +100,25 @@ fn slash_commands_switch_modes_and_report_help() {
         Box::new(NoPrompt),
     )
     .unwrap();
-    assert_eq!(agent.handle_slash_command("/y"), PromptAction::SwitchMode(InteractiveMode::Yolo));
+    assert_eq!(
+        agent.handle_slash_command("/y"),
+        PromptAction::SwitchMode(InteractiveMode::Yolo)
+    );
     assert_eq!(agent.mode, InteractiveMode::Yolo);
-    assert_eq!(agent.handle_slash_command("/c"), PromptAction::SwitchMode(InteractiveMode::Confirm));
-    assert_eq!(agent.handle_slash_command("/u"), PromptAction::SwitchMode(InteractiveMode::Human));
+    assert_eq!(
+        agent.handle_slash_command("/c"),
+        PromptAction::SwitchMode(InteractiveMode::Confirm)
+    );
+    assert_eq!(
+        agent.handle_slash_command("/u"),
+        PromptAction::SwitchMode(InteractiveMode::Human)
+    );
     assert_eq!(agent.handle_slash_command("/h"), PromptAction::Help);
     assert_eq!(agent.handle_slash_command("/m"), PromptAction::Multiline);
-    assert_eq!(agent.handle_slash_command("echo hi"), PromptAction::Input("echo hi".into()));
+    assert_eq!(
+        agent.handle_slash_command("echo hi"),
+        PromptAction::Input("echo hi".into())
+    );
 }
 
 #[tokio::test]

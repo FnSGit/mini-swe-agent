@@ -19,7 +19,9 @@ fn merge_map(target: &mut Map<String, Value>, source: &Map<String, Value>) {
             continue;
         }
         match (target.get_mut(key), value) {
-            (Some(Value::Object(existing)), Value::Object(incoming)) => merge_map(existing, incoming),
+            (Some(Value::Object(existing)), Value::Object(incoming)) => {
+                merge_map(existing, incoming)
+            }
             (_, Value::Object(incoming)) => {
                 let mut merged = Map::new();
                 merge_map(&mut merged, incoming);
