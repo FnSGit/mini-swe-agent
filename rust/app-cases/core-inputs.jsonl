@@ -1,0 +1,2 @@
+{"name":"deterministic-submit","args":["mini","-c","reference/deterministic.yaml","-t","Say hello","-y","--exit-immediately","-o","/dev/null"],"env":{"MSWEA_CONFIGURED":"true","MSWEA_SILENT_STARTUP":"1","MSWEA_GLOBAL_CONFIG_DIR":"/tmp/mini-swe-agent-record-global"}}
+{"name":"deterministic-config-error","args":["mini","-c","reference/missing-config.yaml","-t","Say hello","-y","-o","/dev/null"],"env":{"MSWEA_CONFIGURED":"true","MSWEA_SILENT_STARTUP":"1","MSWEA_GLOBAL_CONFIG_DIR":"/tmp/mini-swe-agent-record-global"}}

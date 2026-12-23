@@ -1,0 +1,4 @@
+bin.name = "all_entrypoints"
+args = ["mini", "--model-class"]
+status.code = 2
+fs.sandbox = true

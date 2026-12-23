@@ -1,0 +1,80 @@
+{
+  "schema": "rust-anything-cases/1",
+  "original": {
+    "runtime": "python3 Python 3.14.4"
+  },
+  "cases": {
+    "config-help": {
+      "digest": "10f5aab9a32aeb9e4fd6499973da37d757490a1922d6b1bf67258346980866d8",
+      "wild": []
+    },
+    "deterministic-config-error": {
+      "digest": "928b2f5add887ad433b2a64e9f60e8ba80d039e3ab7d7ce0a411287b4d12effd",
+      "wild": []
+    },
+    "deterministic-submit": {
+      "digest": "8ee4a158b2edccc17ea91eb27b94fce0895b5e2f723eecf83c3fe137ea071646",
+      "wild": []
+    },
+    "hello-world-help": {
+      "digest": "19acb39915830aba6e7cffd486a670cb09483d4612aaad0abdf04726790c588f",
+      "wild": []
+    },
+    "inspector-help": {
+      "digest": "953928475863ee3a01f6e7e411cadf7bb3aafb73f42fdd52e3f528ad4168dc0a",
+      "wild": []
+    },
+    "mini-extra-config-help": {
+      "digest": "64804b7f80cc1e2c57bc7fcf101490e6dd87b0151a5ab7c2073d3a2cdf41f7fc",
+      "wild": []
+    },
+    "mini-extra-help": {
+      "digest": "facb14e8e0119c406bebf7561bbfe64cece6341b1582e20b2ba26c6e989b6be0",
+      "wild": []
+    },
+    "mini-extra-inspect-help": {
+      "digest": "a9f1f990746a7fb49a71e2dd29df25aa4f040ad2a1755dd133f4f69d2cb4fd48",
+      "wild": []
+    },
+    "mini-extra-programbench-help": {
+      "digest": "f7d925bab3b93b8f33aa760862f1e35571e4085ad17d1790d926cf009c464338",
+      "wild": []
+    },
+    "mini-extra-swebench-help": {
+      "digest": "2a07664cb11e23392f512a583a6ecfa7c5f961e91c2bcf754c202d8871ce9a90",
+      "wild": []
+    },
+    "mini-extra-swebench-single-help": {
+      "digest": "2b6d401e0444a6ced86777d7417520b5f67e5bfb6a8307067179adcb66176073",
+      "wild": []
+    },
+    "mini-extra-unknown-subcommand": {
+      "digest": "52e94bfb4d5b2176282fd36d97ade39a46b0cf33359dbb0f1b2a6e988e63a2cb",
+      "wild": []
+    },
+    "mini-help": {
+      "digest": "43c6741c57a374652cd14de016992c2b6d6e2f1f6385a09fb2103aad375d0bdf",
+      "wild": []
+    },
+    "mini-missing-option-value": {
+      "digest": "9838ed3d440fb4ccb72fe266ec410a70927049f5129e92b6d6ae962028780395",
+      "wild": []
+    },
+    "mini-unknown-option": {
+      "digest": "a81d1bd6b8e639367988b4975a3c879a07b2ed25c33980bb91733e21171256a3",
+      "wild": []
+    },
+    "programbench-help": {
+      "digest": "16f8087f6ed84e894c6759b24e1343da2c7471b7f2fc5cb2e7b79d5f6af10dcd",
+      "wild": []
+    },
+    "swebench-help": {
+      "digest": "3afe62335808e349129660bf72d8df90a2e7ede6467fd7ec3db303fc293c103a",
+      "wild": []
+    },
+    "swebench-single-help": {
+      "digest": "77911a1e17165b66edfaf6c23f773f7b024a23aae0dc024ff3ed38f1de8941de",
+      "wild": []
+    }
+  }
+}

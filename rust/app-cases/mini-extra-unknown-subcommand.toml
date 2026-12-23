@@ -1,0 +1,4 @@
+bin.name = "all_entrypoints"
+args = ["mini-extra", "definitely-unknown"]
+status.code = 0
+fs.sandbox = true

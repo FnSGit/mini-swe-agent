@@ -1,0 +1,22 @@
+This is mini-swe-agent version 3.1.0.
+Check the v2 migration guide at https://klieret.short.gy/mini-v2-migration
+Loading global config from '/home/fengshuai/.config/mini-swe-agent/.env'
+                                                                                
+ Usage: mini-extra config [OPTIONS] COMMAND [ARGS]...                           
+                                                                                
+ Utility to manage the global config file.                                      
+                                                                                
+ You can also directly edit the `.env` file in the config directory.            
+                                                                                
+ It is located at /home/fengshuai/.config/mini-swe-agent/.env.                  
+                                                                                
+╭─ Options ────────────────────────────────────────────────────────────────────╮
+│ --help        <bool>  Show this message and exit.                            │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭─ Commands ───────────────────────────────────────────────────────────────────╮
+│ setup  Setup the global config file.                                         │
+│ set    Set a key in the global config file.                                  │
+│ unset  Unset a key in the global config file.                                │
+│ edit   Edit the global config file.                                          │
+╰──────────────────────────────────────────────────────────────────────────────╯
+

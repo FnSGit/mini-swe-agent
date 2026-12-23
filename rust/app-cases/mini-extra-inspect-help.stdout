@@ -1,0 +1,22 @@
+This is mini-swe-agent version 3.1.0.
+Check the v2 migration guide at https://klieret.short.gy/mini-v2-migration
+Loading global config from '/home/fengshuai/.config/mini-swe-agent/.env'
+                                                                                
+ Usage: mini-extra inspect [OPTIONS] [path]                                     
+                                                                                
+ Simple trajectory inspector for browsing agent conversation trajectories.      
+                                                                                
+ More information about the usage:                                              
+ https://mini-swe-agent.com/latest/usage/inspector/ .                           
+                                                                                
+╭─ Arguments ──────────────────────────────────────────────────────────────────╮
+│   path      <str>  Directory to search for trajectory files or specific      │
+│                    trajectory file                                           │
+│                    [default: .]                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────────╮
+│ --reasoning    --no-reasoning    <bool>  Show reasoning content              │
+│                                          [default: reasoning]                │
+│ --help                           <bool>  Show this message and exit.         │
+╰──────────────────────────────────────────────────────────────────────────────╯
+

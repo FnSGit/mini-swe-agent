@@ -1,0 +1,36 @@
+{
+  "schema": "rust-anything/app-cases@1",
+  "name": "all_entrypoints",
+  "run": [
+    "python3",
+    "reference/all_entrypoints.py"
+  ],
+  "normalize": [
+    "timestamps",
+    "uuids"
+  ],
+  "timeout_secs": 30,
+  "fresh": [
+    "reference"
+  ],
+  "recorded": [
+    "mini-help",
+    "mini-missing-option-value",
+    "mini-unknown-option",
+    "mini-extra-help",
+    "mini-extra-config-help",
+    "mini-extra-inspect-help",
+    "mini-extra-swebench-help",
+    "mini-extra-swebench-single-help",
+    "mini-extra-programbench-help",
+    "hello-world-help",
+    "config-help",
+    "inspector-help",
+    "swebench-help",
+    "swebench-single-help",
+    "programbench-help",
+    "mini-extra-unknown-subcommand",
+    "deterministic-submit",
+    "deterministic-config-error"
+  ]
+}

@@ -1,0 +1,16 @@
+{"name":"mini-help","args":["mini","--help"]}
+{"name":"mini-missing-option-value","args":["mini","--model-class"]}
+{"name":"mini-unknown-option","args":["mini","--definitely-unknown"]}
+{"name":"mini-extra-help","args":["mini-extra","--help"]}
+{"name":"mini-extra-config-help","args":["mini-extra","config","--help"]}
+{"name":"mini-extra-inspect-help","args":["mini-extra","inspect","--help"]}
+{"name":"mini-extra-swebench-help","args":["mini-extra","swebench","--help"]}
+{"name":"mini-extra-swebench-single-help","args":["mini-extra","swebench-single","--help"]}
+{"name":"mini-extra-programbench-help","args":["mini-extra","programbench","--help"]}
+{"name":"hello-world-help","args":["hello-world","--help"]}
+{"name":"config-help","args":["config","--help"]}
+{"name":"inspector-help","args":["inspector","--help"]}
+{"name":"swebench-help","args":["swebench","--help"]}
+{"name":"swebench-single-help","args":["swebench-single","--help"]}
+{"name":"programbench-help","args":["programbench","--help"]}
+{"name":"mini-extra-unknown-subcommand","args":["mini-extra","definitely-unknown"]}

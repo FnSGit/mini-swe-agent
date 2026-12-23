@@ -1,0 +1,4 @@
+bin.name = "all_entrypoints"
+args = ["mini-extra", "swebench-single", "--help"]
+status.code = 0
+fs.sandbox = true

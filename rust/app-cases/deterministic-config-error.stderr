@@ -1,0 +1,46 @@
+Warning: Input is not a terminal (fd=0).
+╭───────────────────── Traceback (most recent call last) ──────────────────────╮
+│ [REPO]/src/minisweage │
+│ nt/run/mini.py:72 in main                                                    │
+│                                                                              │
+│    69 │                                                                      │
+│    70 │   # Build the config from the command line arguments                 │
+│    71 │   console.print(f"Building agent config from specs: [bold            │
+│       green]{config_spec}[/bold green]")                                     │
+│ ❱  72 │   configs = [get_config_from_spec(spec) for spec in config_spec]     │
+│    73 │   configs.append({                                                   │
+│    74 │   │   "run": {                                                       │
+│    75 │   │   │   "task": task or UNSET,                                     │
+│                                                                              │
+│ [REPO]/src/minisweage │
+│ nt/config/__init__.py:60 in get_config_from_spec                             │
+│                                                                              │
+│   57 │   """Get a config from a config spec."""                              │
+│   58 │   if isinstance(config_spec, str) and "=" in config_spec:             │
+│   59 │   │   return _key_value_spec_to_nested_dict(config_spec)              │
+│ ❱ 60 │   path = get_config_path(config_spec)                                 │
+│   61 │   return yaml.safe_load(path.read_text(encoding="utf-8"))             │
+│   62                                                                         │
+│   63                                                                         │
+│                                                                              │
+│ [REPO]/src/minisweage │
+│ nt/config/__init__.py:28 in get_config_path                                  │
+│                                                                              │
+│   25 │   │   if candidate.exists():                                          │
+│   26 │   │   │   return candidate                                            │
+│   27 │                                                                       │
+│ ❱ 28 │   raise FileNotFoundError(f"Could not find config file for            │
+│      {config_spec} (tried: {candidates})")                                   │
+│   29                                                                         │
+│   30                                                                         │
+│   31 def _key_value_spec_to_nested_dict(config_spec: str) -> dict:           │
+╰──────────────────────────────────────────────────────────────────────────────╯
+FileNotFoundError: Could not find config file for reference/missing-config.yaml 
+(tried: [PosixPath('reference/missing-config.yaml'), 
+PosixPath('reference/missing-config.yaml'), 
+PosixPath('[REPO]/src/min
+isweagent/config/reference/missing-config.yaml'), 
+PosixPath('[REPO]/src/min
+isweagent/config/extra/reference/missing-config.yaml'), 
+PosixPath('[REPO]/src/min
+isweagent/config/benchmarks/reference/missing-config.yaml')])

@@ -1,0 +1,12 @@
+This is mini-swe-agent version 3.1.0.
+Check the v2 migration guide at https://klieret.short.gy/mini-v2-migration
+Loading global config from '/home/fengshuai/.config/mini-swe-agent/.env'
+This is the central entry point for all extra commands from mini-swe-agent.
+
+Available sub-commands:
+
+  config: Manage the global config file
+  inspect or i or inspector: Run inspector (browse trajectories)
+  swebench: Evaluate on SWE-bench (batch mode)
+  swebench-single: Evaluate on SWE-bench (single instance)
+  programbench: Run on ProgramBench (batch mode)
