@@ -10,6 +10,23 @@ pub fn builtin_config_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../src/minisweagent/config")
 }
 
+pub fn global_config_dir() -> PathBuf {
+    if let Some(dir) = std::env::var_os("MSWEA_GLOBAL_CONFIG_DIR") {
+        return PathBuf::from(dir);
+    }
+    if let Some(dir) = std::env::var_os("XDG_CONFIG_HOME") {
+        return PathBuf::from(dir).join("mini-swe-agent");
+    }
+    if let Some(home) = std::env::var_os("HOME") {
+        return PathBuf::from(home).join(".config").join("mini-swe-agent");
+    }
+    PathBuf::from(".mini-swe-agent")
+}
+
+pub fn global_config_file() -> PathBuf {
+    global_config_dir().join(".env")
+}
+
 pub fn get_config_path(config_spec: &str) -> Result<PathBuf> {
     let mut spec = PathBuf::from(config_spec);
     if spec.extension().and_then(|ext| ext.to_str()) != Some("yaml") {

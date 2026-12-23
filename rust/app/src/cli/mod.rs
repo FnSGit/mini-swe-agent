@@ -2,7 +2,9 @@ use crate::agent::interactive::{
     InteractiveAgent, InteractiveConfig, InteractiveMode, StdinPrompt,
 };
 use crate::agent::{AgentConfig, DefaultAgent};
-use crate::config::{builtin_config_dir, get_config_from_spec, recursive_merge};
+use crate::config::{
+    builtin_config_dir, get_config_from_spec, global_config_file, recursive_merge,
+};
 use crate::context::{ContextConfig, ContextKind};
 use crate::environment::bubblewrap::{BubblewrapEnvironment, BubblewrapEnvironmentConfig};
 use crate::environment::contree::{ContreeConfig, ContreeEnvironment};
@@ -12,6 +14,7 @@ use crate::environment::modal::{SwerexModalConfig, SwerexModalEnvironment};
 use crate::environment::singularity::{SingularityEnvironment, SingularityEnvironmentConfig};
 use crate::environment::swerex::{SwerexDockerConfig, SwerexDockerEnvironment};
 use crate::environment::{Environment, ExecOptions, ExecutionOutput};
+use crate::inspector;
 use crate::model::{
     CostTracking, DeterministicModel, DeterministicModelConfig, SextantModel, SextantModelConfig,
     model_kind_from_class, shared_stats,
@@ -23,7 +26,7 @@ use clap::{Arg, ArgAction, Command};
 use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
 use std::ffi::OsString;
-use std::io::{IsTerminal, Read};
+use std::io::{IsTerminal, Read, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::Duration;
@@ -854,6 +857,172 @@ pub async fn run_mini(args: MiniArgs) -> Result<()> {
     Ok(())
 }
 
+fn read_line(prompt: &str) -> String {
+    print!("{prompt}");
+    let _ = std::io::stdout().flush();
+    let mut line = String::new();
+    let _ = std::io::stdin().read_line(&mut line);
+    line.trim_end_matches(['\r', '\n']).to_string()
+}
+
+fn write_env_key(key: &str, value: &str) -> Result<()> {
+    let path = global_config_file();
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    let existing = std::fs::read_to_string(&path).unwrap_or_default();
+    let prefix = format!("{key}=");
+    let mut lines: Vec<String> = existing
+        .lines()
+        .filter(|line| !line.starts_with(&prefix))
+        .map(str::to_string)
+        .collect();
+    lines.push(format!("{key}={value}"));
+    std::fs::write(&path, lines.join("\n") + "\n")?;
+    Ok(())
+}
+
+fn unset_env_key(key: &str) -> Result<()> {
+    let path = global_config_file();
+    let existing = std::fs::read_to_string(&path).unwrap_or_default();
+    let prefix = format!("{key}=");
+    let lines: Vec<String> = existing
+        .lines()
+        .filter(|line| !line.starts_with(&prefix))
+        .map(str::to_string)
+        .collect();
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    std::fs::write(
+        &path,
+        lines.join("\n") + if lines.is_empty() { "" } else { "\n" },
+    )?;
+    Ok(())
+}
+
+fn run_config_cli(args: &[OsString]) -> ExitCode {
+    let words: Vec<&str> = args.iter().filter_map(|arg| arg.to_str()).collect();
+    let result = match words.as_slice() {
+        [] | ["--help"] => {
+            print!("{HELP_CONFIG}");
+            Ok(())
+        }
+        ["set", rest @ ..] => {
+            let key = rest
+                .first()
+                .map(|value| (*value).to_string())
+                .unwrap_or_else(|| read_line("Enter the key to set: "));
+            let value = rest
+                .get(1)
+                .map(|value| (*value).to_string())
+                .unwrap_or_else(|| read_line(&format!("Enter the value for {key}: ")));
+            write_env_key(&key, &value)
+        }
+        ["unset", rest @ ..] => {
+            let key = rest
+                .first()
+                .map(|value| (*value).to_string())
+                .unwrap_or_else(|| read_line("Enter the key to unset: "));
+            unset_env_key(&key)
+        }
+        ["setup"] => (|| -> Result<()> {
+            let model = read_line("Enter your default model: ");
+            if !model.is_empty() {
+                write_env_key("MSWEA_MODEL_NAME", &model)?;
+            }
+            let key_name = read_line("Enter your API key name: ");
+            if !key_name.is_empty() {
+                let key_value = read_line("Enter your API key value: ");
+                if !key_value.is_empty() {
+                    write_env_key(&key_name, &key_value)?;
+                }
+            }
+            write_env_key("MSWEA_CONFIGURED", "true")
+        })(),
+        ["edit"] => {
+            let editor = std::env::var("EDITOR").unwrap_or_else(|_| "nano".into());
+            let path = global_config_file();
+            if let Some(parent) = path.parent() {
+                let _ = std::fs::create_dir_all(parent);
+            }
+            std::process::Command::new(editor)
+                .arg(path)
+                .status()
+                .map(|_| ())
+                .map_err(anyhow::Error::from)
+        }
+        _ => {
+            print!("{HELP_CONFIG}");
+            Ok(())
+        }
+    };
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("{error:?}");
+            ExitCode::from(1)
+        }
+    }
+}
+
+fn run_inspector_cli(args: &[OsString]) -> ExitCode {
+    let paths: Vec<PathBuf> = args.iter().map(PathBuf::from).collect();
+    match inspector::run(&paths) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("{error:?}");
+            ExitCode::from(1)
+        }
+    }
+}
+
+fn run_hello_world_cli(args: &[OsString]) -> ExitCode {
+    let words: Vec<String> = args
+        .iter()
+        .map(|arg| arg.to_string_lossy().into_owned())
+        .collect();
+    let mut task = None;
+    let mut model = None;
+    let mut index = 0;
+    while index < words.len() {
+        match words[index].as_str() {
+            "-t" | "--task" => {
+                task = words.get(index + 1).cloned();
+                index += 2;
+            }
+            "-m" | "--model" => {
+                model = words.get(index + 1).cloned();
+                index += 2;
+            }
+            _ => index += 1,
+        }
+    }
+    let task = task.unwrap_or_else(|| read_line("Task: "));
+    let args = MiniArgs {
+        model_name: model,
+        model_class: None,
+        agent_class: Some("default".into()),
+        environment_class: None,
+        task: Some(task),
+        yolo: true,
+        cost_limit: None,
+        config_spec: vec!["default.yaml".into()],
+        output: None,
+        exit_immediately: true,
+    };
+    let Some(runtime) = tokio::runtime::Runtime::new().ok() else {
+        return ExitCode::from(1);
+    };
+    match runtime.block_on(run_mini(args)) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("{error:?}");
+            ExitCode::from(1)
+        }
+    }
+}
+
 pub fn try_run(argv: &[OsString]) -> Option<ExitCode> {
     let args = argv.get(1..)?;
     let program = args.first()?.to_string_lossy();
@@ -885,6 +1054,22 @@ pub fn try_run(argv: &[OsString]) -> Option<ExitCode> {
     if let Some(help) = help_for(args) {
         print!("{help}");
         return Some(ExitCode::SUCCESS);
+    }
+    if program == "mini-extra" {
+        return match args.get(1).and_then(|arg| arg.to_str()) {
+            Some("config") => Some(run_config_cli(&args[2..])),
+            Some("inspect" | "i" | "inspector") => Some(run_inspector_cli(&args[2..])),
+            _ => None,
+        };
+    }
+    if program == "config" {
+        return Some(run_config_cli(&args[1..]));
+    }
+    if program == "inspector" || program == "i" {
+        return Some(run_inspector_cli(&args[1..]));
+    }
+    if program == "hello-world" {
+        return Some(run_hello_world_cli(&args[1..]));
     }
     None
 }
