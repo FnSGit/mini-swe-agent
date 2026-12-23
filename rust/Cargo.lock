@@ -849,6 +849,7 @@ version = "3.1.0"
 dependencies = [
  "anyhow",
  "async-trait",
+ "base64 0.22.1",
  "clap",
  "libc",
  "minijinja",
@@ -859,6 +860,7 @@ dependencies = [
  "serde_yaml_ng",
  "tempfile",
  "tokio",
+ "url",
  "wait-timeout",
  "wiremock",
 ]

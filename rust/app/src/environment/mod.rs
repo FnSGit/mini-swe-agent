@@ -1,4 +1,11 @@
+pub mod bubblewrap;
+pub mod contree;
+pub mod docker;
 pub mod local;
+pub mod modal;
+pub mod process;
+pub mod singularity;
+pub mod swerex;
 
 use async_trait::async_trait;
 use serde_json::{Map, Value, json};
@@ -6,7 +13,13 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::time::Duration;
 
+pub use bubblewrap::{BubblewrapEnvironment, BubblewrapEnvironmentConfig};
+pub use contree::{ContreeConfig, ContreeEnvironment};
+pub use docker::{DockerEnvironment, DockerEnvironmentConfig};
 pub use local::{LocalEnvironment, LocalEnvironmentConfig};
+pub use modal::{SwerexModalConfig, SwerexModalEnvironment};
+pub use singularity::{SingularityEnvironment, SingularityEnvironmentConfig};
+pub use swerex::{SweRexConfig, SweRexEnvironment, SwerexDockerConfig, SwerexDockerEnvironment};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Action {
