@@ -1,0 +1,15 @@
+{
+  "schema": "rust-anything/front-door@1",
+  "name": "mini-swe-agent",
+  "commands": [
+    "config",
+    "hello-world",
+    "inspector",
+    "mini",
+    "mini-extra",
+    "programbench",
+    "swebench",
+    "swebench-single"
+  ],
+  "units": []
+}
