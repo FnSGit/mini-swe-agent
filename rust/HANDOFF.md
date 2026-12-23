@@ -19,7 +19,7 @@ Worktree: `/home/fengshuai/orca/workspaces/mini-swe-agent/blunt-dev-rust`
 - Verification:
   - `cargo fmt --manifest-path rust/Cargo.toml --all -- --check`
   - `cargo clippy --manifest-path rust/Cargo.toml --workspace --all-targets -- -D warnings`
-  - `cargo test --manifest-path rust/Cargo.toml --workspace` → 63 passed
+  - `cargo test --manifest-path rust/Cargo.toml --workspace` → 69 passed
   - `rust-anything app replay . --build "cargo run --quiet --manifest-path rust/app/Cargo.toml --bin mini-swe-agent --"` → 18/18 passed, fallback 0% for recorded cases
 
 ## Blockers before lift

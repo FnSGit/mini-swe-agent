@@ -134,6 +134,30 @@ impl<M: Model, E: Environment> DefaultAgent<M, E> {
         Message::new("exit", json!(content)).with_extra(extra)
     }
 
+    pub(crate) fn handle_step_error(&mut self, error: anyhow::Error) -> Result<()> {
+        if let Some(format_error) = error.downcast_ref::<FormatError>() {
+            self.n_consecutive_format_errors += 1;
+            self.cost += format_error.cost;
+            let mut extra = JsonMap::new();
+            extra.insert("interrupt_type".into(), json!("FormatError"));
+            self.add_messages(vec![
+                Message::new("user", json!(format_error.message)).with_extra(extra),
+            ]);
+            let limit = self.config.max_consecutive_format_errors;
+            if limit > 0 && self.n_consecutive_format_errors >= limit {
+                self.add_messages(vec![Self::exit_message(
+                    "RepeatedFormatError",
+                    "RepeatedFormatError",
+                    "",
+                )]);
+            }
+            return Ok(());
+        }
+        self.handle_uncaught_exception(&error);
+        self.save(self.config.output_path.as_deref(), json!({}))?;
+        Err(error)
+    }
+
     fn handle_uncaught_exception(&mut self, error: &anyhow::Error) -> Vec<Message> {
         let mut extra = JsonMap::new();
         extra.insert("exit_status".into(), json!("Error"));
@@ -161,32 +185,12 @@ impl<M: Model, E: Environment> DefaultAgent<M, E> {
     }
 
     pub async fn run(&mut self, task: &str, extra_vars: Value) -> Result<Value> {
+        let _ = self.model.resolve_context_window().await;
         self.begin_run(task, extra_vars)?;
         loop {
             match self.step().await {
                 Ok(_) => self.n_consecutive_format_errors = 0,
-                Err(error) => {
-                    if let Some(format_error) = error.downcast_ref::<FormatError>() {
-                        self.n_consecutive_format_errors += 1;
-                        let mut extra = JsonMap::new();
-                        extra.insert("interrupt_type".into(), json!("FormatError"));
-                        self.add_messages(vec![
-                            Message::new("user", json!(format_error.0)).with_extra(extra),
-                        ]);
-                        let limit = self.config.max_consecutive_format_errors;
-                        if limit > 0 && self.n_consecutive_format_errors >= limit {
-                            self.add_messages(vec![Self::exit_message(
-                                "RepeatedFormatError",
-                                "RepeatedFormatError",
-                                "",
-                            )]);
-                        }
-                    } else {
-                        self.handle_uncaught_exception(&error);
-                        self.save(self.config.output_path.as_deref(), json!({}))?;
-                        return Err(error);
-                    }
-                }
+                Err(error) => self.handle_step_error(error)?,
             }
             self.save(self.config.output_path.as_deref(), json!({}))?;
             if self.messages.last().is_some_and(|m| m.role == "exit") {

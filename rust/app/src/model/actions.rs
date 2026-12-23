@@ -13,11 +13,28 @@ pub struct Action {
 }
 
 #[derive(Clone, Debug)]
-pub struct FormatError(pub String);
+pub struct FormatError {
+    pub message: String,
+    pub cost: f64,
+}
+
+impl FormatError {
+    pub fn new(message: impl Into<String>) -> Self {
+        Self {
+            message: message.into(),
+            cost: 0.0,
+        }
+    }
+
+    pub fn with_cost(mut self, cost: f64) -> Self {
+        self.cost = cost;
+        self
+    }
+}
 
 impl fmt::Display for FormatError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0)
+        f.write_str(&self.message)
     }
 }
 
@@ -45,9 +62,8 @@ pub fn bash_tool() -> Value {
 
 pub fn parse_toolcall_actions(tool_calls: &[Value]) -> Result<Vec<Action>, FormatError> {
     if tool_calls.is_empty() {
-        return Err(FormatError(
-            "No tool calls found in the response. Every response MUST include at least one tool call."
-                .into(),
+        return Err(FormatError::new(
+            "No tool calls found in the response. Every response MUST include at least one tool call.",
         ));
     }
     let mut actions = Vec::with_capacity(tool_calls.len());
@@ -58,8 +74,9 @@ pub fn parse_toolcall_actions(tool_calls: &[Value]) -> Result<Vec<Action>, Forma
             .get("arguments")
             .and_then(Value::as_str)
             .unwrap_or("");
-        let parsed: Value = serde_json::from_str(arguments)
-            .map_err(|error| FormatError(format!("Error parsing tool call arguments: {error}.")))?;
+        let parsed: Value = serde_json::from_str(arguments).map_err(|error| {
+            FormatError::new(format!("Error parsing tool call arguments: {error}."))
+        })?;
         let mut errors = Vec::new();
         if name != "bash" {
             errors.push(format!("Unknown tool '{name}'."));
@@ -69,7 +86,7 @@ pub fn parse_toolcall_actions(tool_calls: &[Value]) -> Result<Vec<Action>, Forma
             errors.push("Missing 'command' argument in bash tool call.".to_string());
         }
         if !errors.is_empty() {
-            return Err(FormatError(errors.join(" ")));
+            return Err(FormatError::new(errors.join(" ")));
         }
         actions.push(Action {
             command: command.unwrap_or_default().to_string(),

@@ -172,6 +172,15 @@ fn event_loop(
     Ok(())
 }
 
+struct TerminalGuard;
+
+impl Drop for TerminalGuard {
+    fn drop(&mut self) {
+        let _ = disable_raw_mode();
+        let _ = execute!(io::stdout(), LeaveAlternateScreen, cursor::Show);
+    }
+}
+
 pub fn run(paths: &[PathBuf]) -> Result<()> {
     let mut trajectories = Vec::new();
     for path in paths {
@@ -182,13 +191,12 @@ pub fn run(paths: &[PathBuf]) -> Result<()> {
     }
     let mut state = InspectorState::new(trajectories);
     enable_raw_mode()?;
+    let _guard = TerminalGuard;
     let mut stdout = io::stdout();
     execute!(stdout, EnterAlternateScreen)?;
     let backend = CrosstermBackend::new(stdout);
     let mut terminal = Terminal::new(backend)?;
     let result = event_loop(&mut terminal, &mut state);
-    disable_raw_mode()?;
-    execute!(terminal.backend_mut(), LeaveAlternateScreen, cursor::Show)?;
     terminal.show_cursor()?;
     result
 }

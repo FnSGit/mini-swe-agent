@@ -60,6 +60,41 @@ fn help_contains_expected_description() {
 }
 
 #[tokio::test]
+async fn non_local_environment_does_not_fall_back_to_local() {
+    let dir = tempfile::tempdir().unwrap();
+    let script = dir.path().join("fake-docker");
+    std::fs::write(&script, "#!/bin/sh\nexit 1\n").unwrap();
+    let config = dir.path().join("docker.yaml");
+    std::fs::write(
+        &config,
+        format!(
+            "agent:\n  system_template: sys\n  instance_template: '{{{{task}}}}'\n  step_limit: 2\n  cost_limit: 10.0\n  mode: yolo\n  confirm_exit: false\n  context:\n    context_class: full\nmodel:\n  model_class: deterministic\n  model_name: deterministic\n  outputs:\n    - role: assistant\n      content: done\n      extra:\n        actions:\n          - command: echo COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT\n        cost: 1.0\nenvironment:\n  environment_class: docker\n  image: img\n  executable: '{}'\n",
+            script.display()
+        ),
+    )
+    .unwrap();
+    let error = run_mini(MiniArgs {
+        model_name: None,
+        model_class: None,
+        agent_class: None,
+        environment_class: None,
+        task: Some("task".into()),
+        yolo: true,
+        cost_limit: None,
+        config_spec: vec![config.display().to_string()],
+        output: None,
+        exit_immediately: true,
+    })
+    .await
+    .unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("failed to start docker container")
+    );
+}
+
+#[tokio::test]
 async fn run_mini_executes_deterministic_config_and_writes_trajectory() {
     let dir = tempfile::tempdir().unwrap();
     let output = dir.path().join("traj.json");

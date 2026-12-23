@@ -3,7 +3,8 @@ use std::collections::BTreeMap;
 use std::io::Read;
 use std::path::Path;
 use std::process::{Command, Stdio};
-use std::time::Duration;
+use std::sync::mpsc;
+use std::time::{Duration, Instant};
 use wait_timeout::ChildExt;
 
 fn error_type(error: &std::io::Error) -> &'static str {
@@ -47,38 +48,34 @@ pub fn run_process(
             );
         }
     };
+    let pid = child.id();
     let stdout = child.stdout.take();
     let stderr = child.stderr.take();
-    let stdout_reader = std::thread::spawn(move || {
+    let (stdout_tx, stdout_rx) = mpsc::channel();
+    let (stderr_tx, stderr_rx) = mpsc::channel();
+    std::thread::spawn(move || {
         let mut bytes = Vec::new();
         if let Some(mut stdout) = stdout {
             let _ = stdout.read_to_end(&mut bytes);
         }
-        bytes
+        let _ = stdout_tx.send(bytes);
     });
-    let stderr_reader = std::thread::spawn(move || {
+    std::thread::spawn(move || {
         let mut bytes = Vec::new();
         if let Some(mut stderr) = stderr {
             let _ = stderr.read_to_end(&mut bytes);
         }
-        bytes
+        let _ = stderr_tx.send(bytes);
     });
-    let (timed_out, status) = match child.wait_timeout(timeout) {
+    let deadline = Instant::now() + timeout;
+    let (mut timed_out, status) = match child.wait_timeout(timeout) {
         Ok(Some(status)) => (false, Some(status)),
         Ok(None) => {
-            #[cfg(unix)]
-            unsafe {
-                libc::kill(-(child.id() as i32), libc::SIGKILL);
-            }
-            #[cfg(not(unix))]
-            {
-                let _ = child.kill();
-            }
+            kill_process_group(pid, &mut child);
             (true, child.wait().ok())
         }
         Err(error) => {
-            let _ = child.kill();
-            let _ = child.wait();
+            kill_process_group(pid, &mut child);
             return ExecutionOutput::failure(
                 String::new(),
                 format!("An error occurred while executing the command: {error}"),
@@ -87,8 +84,20 @@ pub fn run_process(
             );
         }
     };
-    let stdout = stdout_reader.join().unwrap_or_default();
-    let stderr = stderr_reader.join().unwrap_or_default();
+    let remaining = deadline.saturating_duration_since(Instant::now());
+    let stdout = match stdout_rx.recv_timeout(remaining) {
+        Ok(bytes) => bytes,
+        Err(_) => {
+            timed_out = true;
+            kill_process_group(pid, &mut child);
+            stdout_rx
+                .recv_timeout(Duration::from_millis(500))
+                .unwrap_or_default()
+        }
+    };
+    let stderr = stderr_rx
+        .recv_timeout(Duration::from_millis(500))
+        .unwrap_or_default();
     let mut output = String::from_utf8_lossy(&stdout).into_owned();
     output.push_str(&String::from_utf8_lossy(&stderr));
     if timed_out {
@@ -101,4 +110,15 @@ pub fn run_process(
         );
     }
     ExecutionOutput::success(output, status.and_then(|s| s.code()).unwrap_or(-1))
+}
+
+fn kill_process_group(pid: u32, _child: &mut std::process::Child) {
+    #[cfg(unix)]
+    unsafe {
+        libc::kill(-(pid as i32), libc::SIGKILL);
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = _child.kill();
+    }
 }

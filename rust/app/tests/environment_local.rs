@@ -80,6 +80,24 @@ async fn missing_cwd_is_reported_without_panicking() {
 }
 
 #[tokio::test]
+async fn timeout_does_not_hang_when_background_child_holds_stdout() {
+    let start = Instant::now();
+    let output = local()
+        .execute(
+            &Action::new("sleep 5 &"),
+            &ExecOptions {
+                cwd: None,
+                timeout: Some(Duration::from_millis(150)),
+                env: BTreeMap::new(),
+            },
+        )
+        .await;
+    assert!(start.elapsed() < Duration::from_secs(2));
+    assert_eq!(output.returncode, -1);
+    assert!(output.exception_info.contains("timed out"));
+}
+
+#[tokio::test]
 async fn timeout_kills_process_group_and_preserves_partial_output() {
     let start = Instant::now();
     let output = local()

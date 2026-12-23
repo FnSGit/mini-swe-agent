@@ -180,6 +180,67 @@ async fn context_window_is_resolved_from_models_endpoint() {
         .await;
     let model = model_for(&server, CostTracking::Default).await;
     assert_eq!(model.resolve_context_window().await.unwrap(), 12345);
+    assert_eq!(model.context_window(), 12345);
+}
+
+#[tokio::test]
+async fn cached_tokens_are_not_billed_twice() {
+    let server = MockServer::start().await;
+    let mut response = chat_response();
+    response["usage"] = json!({
+        "prompt_tokens": 10,
+        "completion_tokens": 5,
+        "prompt_tokens_details": {"cached_tokens": 4}
+    });
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .insert_header("x-sextant-provider", "p")
+                .insert_header("x-sextant-model", "m")
+                .set_body_json(response),
+        )
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/admin/api/model-prices"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(price_response("USD")))
+        .mount(&server)
+        .await;
+    let model = model_for(&server, CostTracking::Default).await;
+    let message = model.query(&[], &json!({})).await.unwrap();
+    let expected = (6.0 * 1.0 + 4.0 * 0.5 + 5.0 * 2.0) / 1_000_000.0;
+    assert!((message.extra["cost"].as_f64().unwrap() - expected).abs() < 1e-12);
+}
+
+#[tokio::test]
+async fn responses_model_uses_responses_endpoint_and_parses_function_call() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/responses"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .insert_header("x-sextant-provider", "p")
+                .insert_header("x-sextant-model", "m")
+                .set_body_json(json!({
+                    "output": [
+                        {"type": "message", "content": [{"type": "output_text", "text": "running"}]},
+                        {"type": "function_call", "call_id": "call_1", "name": "bash", "arguments": "{\"command\":\"pwd\"}"}
+                    ],
+                    "usage": {"input_tokens": 10, "output_tokens": 5}
+                })),
+        )
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/admin/api/model-prices"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(price_response("USD")))
+        .mount(&server)
+        .await;
+    let mut model = model_for(&server, CostTracking::Default).await;
+    model.set_model_kind_for_test(ModelKind::Responses);
+    let message = model.query(&[], &json!({})).await.unwrap();
+    assert_eq!(message.extra["actions"][0]["command"], "pwd");
 }
 
 #[test]

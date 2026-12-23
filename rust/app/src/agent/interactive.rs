@@ -101,10 +101,13 @@ impl<M: Model, E: Environment> InteractiveAgent<M, E> {
 
     pub fn should_ask_confirmation(&self, action: &str) -> bool {
         self.mode == InteractiveMode::Confirm
-            && !self
-                .whitelist_actions
-                .iter()
-                .any(|pattern| Regex::new(pattern).is_ok_and(|regex| regex.is_match(action)))
+            && !self.whitelist_actions.iter().any(|pattern| {
+                Regex::new(pattern).is_ok_and(|regex| {
+                    regex
+                        .find(action)
+                        .is_some_and(|matched| matched.start() == 0)
+                })
+            })
     }
 
     pub fn handle_slash_command(&mut self, input: &str) -> PromptAction {
@@ -217,6 +220,7 @@ impl<M: Model, E: Environment> InteractiveAgent<M, E> {
     }
 
     pub async fn run(&mut self, task: &str, extra_vars: Value) -> Result<Value> {
+        let _ = self.inner.model.resolve_context_window().await;
         self.inner.begin_run(task, extra_vars)?;
         loop {
             let message = if self.mode == InteractiveMode::Human {
@@ -225,7 +229,18 @@ impl<M: Model, E: Environment> InteractiveAgent<M, E> {
                     None => continue,
                 }
             } else {
-                let message = self.inner.query().await?;
+                let message = match self.inner.query().await {
+                    Ok(message) => message,
+                    Err(error) => {
+                        self.inner.handle_step_error(error)?;
+                        self.inner
+                            .save(self.inner.config.output_path.as_deref(), json!({}))?;
+                        if self.inner.messages.last().is_some_and(|m| m.role == "exit") {
+                            break;
+                        }
+                        continue;
+                    }
+                };
                 if message.role == "exit" {
                     self.inner
                         .save(self.inner.config.output_path.as_deref(), json!({}))?;
@@ -257,10 +272,40 @@ impl<M: Model, E: Environment> InteractiveAgent<M, E> {
                     .save(self.inner.config.output_path.as_deref(), json!({}))?;
                 continue;
             }
-            self.inner.execute_actions(message).await?;
+            if let Err(error) = self.inner.execute_actions(message).await {
+                self.inner.handle_step_error(error)?;
+                self.inner
+                    .save(self.inner.config.output_path.as_deref(), json!({}))?;
+                if self.inner.messages.last().is_some_and(|m| m.role == "exit") {
+                    break;
+                }
+                continue;
+            }
             self.inner
                 .save(self.inner.config.output_path.as_deref(), json!({}))?;
             if self.inner.messages.last().is_some_and(|m| m.role == "exit") {
+                if self.confirm_exit && self.prompt.is_interactive() {
+                    let reply = self
+                        .prompt
+                        .prompt("Agent wants to finish. Type new task or Enter to quit\n> ")
+                        .trim()
+                        .to_string();
+                    if !reply.is_empty() {
+                        self.inner.messages.pop();
+                        let mut extra = JsonMap::new();
+                        extra.insert("interrupt_type".into(), json!("UserNewTask"));
+                        self.inner.add_messages(vec![
+                            Message::new(
+                                "user",
+                                json!(format!("The user added a new task: {reply}")),
+                            )
+                            .with_extra(extra),
+                        ]);
+                        self.inner
+                            .save(self.inner.config.output_path.as_deref(), json!({}))?;
+                        continue;
+                    }
+                }
                 break;
             }
         }

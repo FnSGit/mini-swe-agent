@@ -122,7 +122,9 @@ impl ContreeEnvironment {
             .get("uuid")
             .and_then(Value::as_str)
             .context("Contree image import response has no uuid")?;
-        let operation = self.wait_operation(operation_id).await?;
+        let operation = self
+            .wait_operation(operation_id, self.config.timeout)
+            .await?;
         operation
             .get("result")
             .and_then(|result| result.get("image"))
@@ -131,8 +133,8 @@ impl ContreeEnvironment {
             .context("Contree image import returned no image uuid")
     }
 
-    async fn wait_operation(&self, operation_id: &str) -> Result<Value> {
-        let deadline = Instant::now() + self.config.timeout;
+    async fn wait_operation(&self, operation_id: &str, timeout: Duration) -> Result<Value> {
+        let deadline = Instant::now() + timeout;
         loop {
             let response = self
                 .request(
@@ -280,7 +282,7 @@ impl Environment for ContreeEnvironment {
                 );
             }
         };
-        let operation = match self.wait_operation(operation_id).await {
+        let operation = match self.wait_operation(operation_id, timeout).await {
             Ok(operation) => operation,
             Err(error) => {
                 return ExecutionOutput::failure(

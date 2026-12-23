@@ -229,7 +229,7 @@ impl SwerexDockerEnvironment {
         let token = config
             .auth_token
             .clone()
-            .unwrap_or_else(|| format!("swerex-{}", std::process::id()));
+            .unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
         let name = format!(
             "minisweagent-swerex-{}-{}",
             std::process::id(),
@@ -244,7 +244,7 @@ impl SwerexDockerEnvironment {
             "-d".into(),
             "--rm".into(),
             "-p".into(),
-            format!("{port}:8000"),
+            format!("127.0.0.1:{port}:8000"),
             "--name".into(),
             name,
             config.image.clone(),

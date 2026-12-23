@@ -1,11 +1,12 @@
+use async_trait::async_trait;
 use mini_swe_agent::agent::AgentConfig;
 use mini_swe_agent::agent::interactive::{
     InteractiveAgent, InteractiveConfig, InteractiveMode, PromptAction, UserPrompt,
 };
 use mini_swe_agent::environment::{LocalEnvironment, LocalEnvironmentConfig};
-use mini_swe_agent::model::{DeterministicModel, DeterministicModelConfig};
+use mini_swe_agent::model::{DeterministicModel, DeterministicModelConfig, FormatError, Model};
 use mini_swe_agent::trajectory::Message;
-use serde_json::{Map, json};
+use serde_json::{Map, Value, json};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -79,6 +80,7 @@ fn confirmation_respects_mode_and_whitelist() {
     .unwrap();
     assert!(!agent.should_ask_confirmation("echo hi"));
     assert!(agent.should_ask_confirmation("rm -rf /tmp/x"));
+    assert!(agent.should_ask_confirmation("rm -rf /tmp/x; echo done"));
     let yolo = InteractiveAgent::new(
         model(vec![]),
         env(),
@@ -170,6 +172,76 @@ impl UserPrompt for CountingPrompt {
     fn is_interactive(&self) -> bool {
         true
     }
+}
+
+struct FormatErrorModel;
+
+#[async_trait]
+impl Model for FormatErrorModel {
+    async fn query(&self, _messages: &[Message], _kwargs: &Value) -> anyhow::Result<Message> {
+        Err(anyhow::anyhow!(FormatError::new("bad tool call")))
+    }
+
+    async fn query_text(&self, _messages: &[Message]) -> anyhow::Result<Message> {
+        Ok(Message::new("assistant", json!("summary")))
+    }
+
+    fn format_observation_messages(
+        &self,
+        _message: &Message,
+        _outputs: &[Value],
+        _template_vars: &Value,
+    ) -> Vec<Message> {
+        Vec::new()
+    }
+
+    fn context_window(&self) -> usize {
+        100000
+    }
+
+    fn get_template_vars(&self) -> Value {
+        json!({})
+    }
+
+    fn serialize(&self) -> Value {
+        json!({})
+    }
+}
+
+#[tokio::test]
+async fn interactive_agent_handles_format_errors_like_default_agent() {
+    let mut cfg = config(2);
+    cfg.max_consecutive_format_errors = 1;
+    let mut agent = InteractiveAgent::new(
+        FormatErrorModel,
+        env(),
+        cfg,
+        interactive(InteractiveMode::Yolo, vec![]),
+        Box::new(NoPrompt),
+    )
+    .unwrap();
+    let result = agent.run("task", json!({})).await.unwrap();
+    assert_eq!(result["exit_status"], "RepeatedFormatError");
+}
+
+#[tokio::test]
+async fn confirm_exit_can_accept_a_new_task() {
+    let submit = || action_message("printf 'COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT\\nfinal\\n'");
+    let calls = Arc::new(AtomicUsize::new(0));
+    let mut agent = InteractiveAgent::new(
+        model(vec![submit(), submit()]),
+        env(),
+        config(4),
+        interactive(InteractiveMode::Confirm, vec![".*"]),
+        Box::new(CountingPrompt {
+            replies: vec!["follow up".into(), "".into()],
+            calls: calls.clone(),
+        }),
+    )
+    .unwrap();
+    let result = agent.run("task", json!({})).await.unwrap();
+    assert_eq!(result["exit_status"], "Submitted");
+    assert_eq!(calls.load(Ordering::SeqCst), 2);
 }
 
 #[tokio::test]

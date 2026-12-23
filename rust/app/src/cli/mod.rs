@@ -4,13 +4,21 @@ use crate::agent::interactive::{
 use crate::agent::{AgentConfig, DefaultAgent};
 use crate::config::{builtin_config_dir, get_config_from_spec, recursive_merge};
 use crate::context::{ContextConfig, ContextKind};
-use crate::environment::{LocalEnvironment, LocalEnvironmentConfig};
+use crate::environment::bubblewrap::{BubblewrapEnvironment, BubblewrapEnvironmentConfig};
+use crate::environment::contree::{ContreeConfig, ContreeEnvironment};
+use crate::environment::docker::{DockerEnvironment, DockerEnvironmentConfig};
+use crate::environment::local::{LocalEnvironment, LocalEnvironmentConfig};
+use crate::environment::modal::{SwerexModalConfig, SwerexModalEnvironment};
+use crate::environment::singularity::{SingularityEnvironment, SingularityEnvironmentConfig};
+use crate::environment::swerex::{SwerexDockerConfig, SwerexDockerEnvironment};
+use crate::environment::{Environment, ExecOptions, ExecutionOutput};
 use crate::model::{
     CostTracking, DeterministicModel, DeterministicModelConfig, SextantModel, SextantModelConfig,
     model_kind_from_class, shared_stats,
 };
 use crate::trajectory::Message;
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
+use async_trait::async_trait;
 use clap::{Arg, ArgAction, Command};
 use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
@@ -385,6 +393,350 @@ fn print_messages(messages: &[Message], n_calls: u64, cost: f64) {
     }
 }
 
+pub enum AnyEnvironment {
+    Local(LocalEnvironment),
+    Docker(DockerEnvironment),
+    Singularity(SingularityEnvironment),
+    Bubblewrap(BubblewrapEnvironment),
+    Contree(ContreeEnvironment),
+    SweRexDocker(SwerexDockerEnvironment),
+    SweRexModal(SwerexModalEnvironment),
+}
+
+#[async_trait]
+impl Environment for AnyEnvironment {
+    async fn execute(
+        &self,
+        action: &crate::environment::Action,
+        options: &ExecOptions,
+    ) -> ExecutionOutput {
+        match self {
+            Self::Local(env) => env.execute(action, options).await,
+            Self::Docker(env) => env.execute(action, options).await,
+            Self::Singularity(env) => env.execute(action, options).await,
+            Self::Bubblewrap(env) => env.execute(action, options).await,
+            Self::Contree(env) => env.execute(action, options).await,
+            Self::SweRexDocker(env) => env.execute(action, options).await,
+            Self::SweRexModal(env) => env.execute(action, options).await,
+        }
+    }
+
+    fn get_template_vars(&self) -> Value {
+        match self {
+            Self::Local(env) => env.get_template_vars(),
+            Self::Docker(env) => env.get_template_vars(),
+            Self::Singularity(env) => env.get_template_vars(),
+            Self::Bubblewrap(env) => env.get_template_vars(),
+            Self::Contree(env) => env.get_template_vars(),
+            Self::SweRexDocker(env) => env.get_template_vars(),
+            Self::SweRexModal(env) => env.get_template_vars(),
+        }
+    }
+
+    fn serialize(&self) -> Value {
+        match self {
+            Self::Local(env) => env.serialize(),
+            Self::Docker(env) => env.serialize(),
+            Self::Singularity(env) => env.serialize(),
+            Self::Bubblewrap(env) => env.serialize(),
+            Self::Contree(env) => env.serialize(),
+            Self::SweRexDocker(env) => env.serialize(),
+            Self::SweRexModal(env) => env.serialize(),
+        }
+    }
+}
+
+fn string_list(object: &Map<String, Value>, key: &str) -> Vec<String> {
+    object
+        .get(key)
+        .and_then(Value::as_array)
+        .map(|values| {
+            values
+                .iter()
+                .filter_map(Value::as_str)
+                .map(str::to_string)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn env_map(object: &Map<String, Value>) -> BTreeMap<String, String> {
+    object
+        .get("env")
+        .and_then(Value::as_object)
+        .map(|env| {
+            env.iter()
+                .filter_map(|(key, value)| {
+                    value.as_str().map(|value| (key.clone(), value.to_string()))
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn seconds(object: &Map<String, Value>, key: &str, default: u64) -> Duration {
+    Duration::from_secs(object.get(key).and_then(Value::as_u64).unwrap_or(default))
+}
+
+fn parse_docker_config(value: &Value) -> DockerEnvironmentConfig {
+    let object = value.as_object();
+    let mut config = DockerEnvironmentConfig::default();
+    if let Some(object) = object {
+        config.image = object
+            .get("image")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string();
+        config.cwd = object
+            .get("cwd")
+            .and_then(Value::as_str)
+            .unwrap_or("/")
+            .to_string();
+        config.env = env_map(object);
+        config.forward_env = string_list(object, "forward_env");
+        config.timeout = seconds(object, "timeout", 30);
+        if let Some(executable) = object.get("executable").and_then(Value::as_str) {
+            config.executable = executable.to_string();
+        }
+        let run_args = string_list(object, "run_args");
+        if !run_args.is_empty() {
+            config.run_args = run_args;
+        }
+        if let Some(timeout) = object.get("container_timeout").and_then(Value::as_str) {
+            config.container_timeout = timeout.to_string();
+        }
+        config.pull_timeout = seconds(object, "pull_timeout", 120);
+        let interpreter = string_list(object, "interpreter");
+        if !interpreter.is_empty() {
+            config.interpreter = interpreter;
+        }
+    }
+    config
+}
+
+fn parse_singularity_config(value: &Value) -> SingularityEnvironmentConfig {
+    let object = value.as_object();
+    let mut config = SingularityEnvironmentConfig::default();
+    if let Some(object) = object {
+        config.image = object
+            .get("image")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string();
+        config.cwd = object
+            .get("cwd")
+            .and_then(Value::as_str)
+            .unwrap_or("/")
+            .to_string();
+        config.env = env_map(object);
+        config.forward_env = string_list(object, "forward_env");
+        config.timeout = seconds(object, "timeout", 30);
+        if let Some(executable) = object.get("executable").and_then(Value::as_str) {
+            config.executable = executable.to_string();
+        }
+        if let Some(retries) = object.get("sandbox_build_retries").and_then(Value::as_u64) {
+            config.sandbox_build_retries = retries as u32;
+        }
+        let global_args = string_list(object, "global_args");
+        if !global_args.is_empty() {
+            config.global_args = global_args;
+        }
+        let exec_args = string_list(object, "exec_args");
+        if !exec_args.is_empty() {
+            config.exec_args = exec_args;
+        }
+    }
+    config
+}
+
+fn parse_bubblewrap_config(value: &Value) -> BubblewrapEnvironmentConfig {
+    let object = value.as_object();
+    let mut config = BubblewrapEnvironmentConfig::default();
+    if let Some(object) = object {
+        if let Some(cwd) = object.get("cwd").and_then(Value::as_str) {
+            config.cwd = PathBuf::from(cwd);
+        }
+        config.env = env_map(object);
+        config.timeout = seconds(object, "timeout", 30);
+        if let Some(executable) = object.get("executable").and_then(Value::as_str) {
+            config.executable = executable.to_string();
+        }
+        let wrapper_args = string_list(object, "wrapper_args");
+        if !wrapper_args.is_empty() {
+            config.wrapper_args = wrapper_args;
+        }
+    }
+    config
+}
+
+fn parse_contree_config(value: &Value) -> Result<ContreeConfig> {
+    let object = value
+        .as_object()
+        .context("contree config must be an object")?;
+    let auth = object.get("contree_config").and_then(Value::as_object);
+    let base_url = auth
+        .and_then(|auth| auth.get("base_url"))
+        .and_then(Value::as_str)
+        .map(str::to_string)
+        .or_else(|| std::env::var("CONTREE_BASE_URL").ok())
+        .unwrap_or_else(|| "https://api.contree.dev".into());
+    let token = auth
+        .and_then(|auth| auth.get("token"))
+        .and_then(Value::as_str)
+        .map(str::to_string)
+        .or_else(|| std::env::var("CONTREE_TOKEN").ok())
+        .or_else(|| std::env::var("NEBIUS_API_KEY").ok())
+        .context("Contree token is required")?;
+    let project_id = auth
+        .and_then(|auth| auth.get("project_id"))
+        .and_then(Value::as_str)
+        .map(str::to_string)
+        .or_else(|| std::env::var("NEBIUS_PROJECT_ID").ok())
+        .unwrap_or_default();
+    let interpreter = string_list(object, "interpreter");
+    Ok(ContreeConfig {
+        base_url,
+        token,
+        project_id,
+        image: object
+            .get("image")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string(),
+        image_tag: object
+            .get("image_tag")
+            .and_then(Value::as_str)
+            .map(str::to_string),
+        cwd: object
+            .get("cwd")
+            .and_then(Value::as_str)
+            .unwrap_or("/")
+            .to_string(),
+        cwd_auto_create: object
+            .get("cwd_auto_create")
+            .and_then(Value::as_bool)
+            .unwrap_or(true),
+        env: env_map(object),
+        forward_env: string_list(object, "forward_env"),
+        interpreter: if interpreter.is_empty() {
+            vec!["bash".into(), "-c".into()]
+        } else {
+            interpreter
+        },
+        timeout: seconds(object, "timeout", 100),
+        import_username: object
+            .get("import_username")
+            .and_then(Value::as_str)
+            .map(str::to_string),
+        import_password: object
+            .get("import_password")
+            .and_then(Value::as_str)
+            .map(str::to_string),
+    })
+}
+
+fn parse_swerex_docker_config(value: &Value) -> SwerexDockerConfig {
+    let object = value.as_object();
+    let mut config = SwerexDockerConfig::default();
+    if let Some(object) = object {
+        config.image = object
+            .get("image")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string();
+        config.cwd = object
+            .get("cwd")
+            .and_then(Value::as_str)
+            .unwrap_or("/")
+            .to_string();
+        config.timeout = seconds(object, "timeout", 30);
+        config.env = env_map(object);
+        config.host = object
+            .get("host")
+            .and_then(Value::as_str)
+            .map(str::to_string);
+        config.port = object
+            .get("port")
+            .and_then(Value::as_u64)
+            .map(|port| port as u16);
+        config.auth_token = object
+            .get("auth_token")
+            .and_then(Value::as_str)
+            .map(str::to_string);
+        if let Some(runtime) = object.get("container_runtime").and_then(Value::as_str) {
+            config.container_runtime = runtime.to_string();
+        }
+        config.container_timeout = seconds(object, "container_timeout", 60);
+    }
+    config
+}
+
+fn parse_modal_config(value: &Value) -> SwerexModalConfig {
+    let object = value.as_object();
+    let mut config = SwerexModalConfig::default();
+    if let Some(object) = object {
+        config.host = object
+            .get("host")
+            .and_then(Value::as_str)
+            .map(str::to_string);
+        config.port = object
+            .get("port")
+            .and_then(Value::as_u64)
+            .map(|port| port as u16);
+        config.auth_token = object
+            .get("auth_token")
+            .and_then(Value::as_str)
+            .map(str::to_string);
+        config.cwd = object
+            .get("cwd")
+            .and_then(Value::as_str)
+            .unwrap_or("/")
+            .to_string();
+        config.timeout = seconds(object, "timeout", 30);
+        config.env = env_map(object);
+    }
+    config
+}
+
+async fn build_environment(value: &Value) -> Result<AnyEnvironment> {
+    let class = value
+        .get("environment_class")
+        .and_then(Value::as_str)
+        .unwrap_or("local");
+    let lower = class.to_ascii_lowercase();
+    if lower == "local" || lower.ends_with(".localenvironment") {
+        Ok(AnyEnvironment::Local(LocalEnvironment::new(
+            parse_local_config(value),
+        )?))
+    } else if lower == "docker" || lower.ends_with(".dockerenvironment") {
+        Ok(AnyEnvironment::Docker(DockerEnvironment::new(
+            parse_docker_config(value),
+        )?))
+    } else if lower == "singularity" || lower.ends_with(".singularityenvironment") {
+        Ok(AnyEnvironment::Singularity(SingularityEnvironment::new(
+            parse_singularity_config(value),
+        )?))
+    } else if lower == "bubblewrap" || lower.ends_with(".bubblewrapenvironment") {
+        Ok(AnyEnvironment::Bubblewrap(BubblewrapEnvironment::new(
+            parse_bubblewrap_config(value),
+        )?))
+    } else if lower == "contree" || lower.ends_with(".contreeenvironment") {
+        Ok(AnyEnvironment::Contree(
+            ContreeEnvironment::new(parse_contree_config(value)?).await?,
+        ))
+    } else if lower == "swerex_docker" || lower.ends_with(".swerexdockerenvironment") {
+        Ok(AnyEnvironment::SweRexDocker(
+            SwerexDockerEnvironment::new(parse_swerex_docker_config(value)).await?,
+        ))
+    } else if lower == "swerex_modal" || lower.ends_with(".swerexmodalenvironment") {
+        Ok(AnyEnvironment::SweRexModal(
+            SwerexModalEnvironment::new(parse_modal_config(value)).await?,
+        ))
+    } else {
+        bail!("Unknown environment type: {class}")
+    }
+}
+
 async fn run_with_model<M: crate::model::Model>(
     model: M,
     config: &Value,
@@ -397,7 +749,7 @@ async fn run_with_model<M: crate::model::Model>(
         .get("environment")
         .cloned()
         .unwrap_or_else(|| json!({}));
-    let env = LocalEnvironment::new(parse_local_config(&environment_value))?;
+    let env = build_environment(&environment_value).await?;
     let agent_class = agent_value
         .get("agent_class")
         .and_then(Value::as_str)

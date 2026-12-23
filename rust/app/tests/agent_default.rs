@@ -114,7 +114,7 @@ struct FormatErrorModel {
 impl Model for FormatErrorModel {
     async fn query(&self, _messages: &[Message], _kwargs: &Value) -> anyhow::Result<Message> {
         self.calls.fetch_add(1, Ordering::SeqCst);
-        Err(anyhow::anyhow!(FormatError("bad tool call".into())))
+        Err(anyhow::anyhow!(FormatError::new("bad tool call")))
     }
 
     async fn query_text(&self, _messages: &[Message]) -> anyhow::Result<Message> {

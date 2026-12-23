@@ -6,7 +6,8 @@ use std::collections::BTreeMap;
 use std::io::Read;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
-use std::time::Duration;
+use std::sync::mpsc;
+use std::time::{Duration, Instant};
 use wait_timeout::ChildExt;
 
 #[derive(Clone, Debug)]
@@ -92,42 +93,46 @@ fn run_local(
         }
     };
 
+    let pid = child.id();
     let stdout = child.stdout.take();
-    let reader = std::thread::spawn(move || {
+    let (sender, receiver) = mpsc::channel();
+    std::thread::spawn(move || {
         let mut bytes = Vec::new();
         if let Some(mut stdout) = stdout {
             let _ = stdout.read_to_end(&mut bytes);
         }
-        bytes
+        let _ = sender.send(bytes);
     });
 
-    let (timed_out, status) = match child.wait_timeout(timeout) {
+    let deadline = Instant::now() + timeout;
+    let (mut timed_out, status) = match child.wait_timeout(timeout) {
         Ok(Some(status)) => (false, Some(status)),
         Ok(None) => {
-            #[cfg(unix)]
-            unsafe {
-                libc::kill(-(child.id() as i32), libc::SIGKILL);
-            }
-            #[cfg(not(unix))]
-            {
-                let _ = child.kill();
-            }
+            kill_process_group(pid, &mut child);
             (true, child.wait().ok())
         }
         Err(error) => {
-            let _ = child.kill();
-            let _ = child.wait();
+            kill_process_group(pid, &mut child);
             let message = format!("An error occurred while executing the command: {error}");
-            let bytes = reader.join().unwrap_or_default();
             return ExecutionOutput::failure(
-                String::from_utf8_lossy(&bytes).into_owned(),
+                String::new(),
                 message,
                 error_type(&error),
                 error.to_string(),
             );
         }
     };
-    let bytes = reader.join().unwrap_or_default();
+    let remaining = deadline.saturating_duration_since(Instant::now());
+    let bytes = match receiver.recv_timeout(remaining) {
+        Ok(bytes) => bytes,
+        Err(_) => {
+            timed_out = true;
+            kill_process_group(pid, &mut child);
+            receiver
+                .recv_timeout(Duration::from_millis(500))
+                .unwrap_or_default()
+        }
+    };
     let output = String::from_utf8_lossy(&bytes).into_owned();
     if timed_out {
         let exception = format!(
@@ -145,6 +150,17 @@ fn run_local(
     }
     let returncode = status.and_then(|status| status.code()).unwrap_or(-1);
     apply_submit_marker(ExecutionOutput::success(output, returncode))
+}
+
+fn kill_process_group(pid: u32, _child: &mut std::process::Child) {
+    #[cfg(unix)]
+    unsafe {
+        libc::kill(-(pid as i32), libc::SIGKILL);
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = _child.kill();
+    }
 }
 
 #[async_trait]
