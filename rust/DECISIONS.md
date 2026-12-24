@@ -211,3 +211,9 @@ Status: accepted (2026-12-24)
 Context: 直连 Anthropic 原先按档位下发 `budget_tokens`，实际使用中 budget 触发大量约束与上游拒绝；sextant 已将 Anthropic 出站默认从 manual budget 切换为 adaptive（`thinking:{type:"adaptive"}` + `output_config.effort`）。
 Decision: 直连 Anthropic 对齐 sextant，默认使用 adaptive thinking，`anthropic_effort` 按 minimal/low→low、medium、high、xhigh、max 直通；不再计算或下发 `budget_tokens`；`off` 显式发送 `{"type":"disabled"}`。需要旧 manual 形态时通过 `model_kwargs.thinking` / `output_config` 覆盖。
 Consequences: 现行 Anthropic 4.7+ 与兼容网关可直接工作；只接受 `enabled + budget_tokens` 的老上游需显式用 `model_kwargs` 覆盖；`max_tokens` 保持默认 4096 或由 `model_kwargs.max_tokens` 指定。
+
+## ADR-031: 拆分为 core runtime + compat 外壳
+Status: accepted (2026-12-24)
+Context: 当前 Rust 端口是面向 SWE-bench 的单 bash 工具 agent，CLI、Python 兼容配置/轨迹与核心循环耦合，不适合作为可复用 agent runtime；核心循环仅约 1.2k 行，适合抽取。
+Decision: 按 `docs/superpowers/specs/2026-12-24-agent-runtime-design.md` 分阶段拆为 `minisweagent-core`、`minisweagent-providers`、`minisweagent-envs`、`minisweagent-compat` 与 `minisweagent-rs` facade；core 引入 Tool/ToolRegistry、Model、Environment、ContextPolicy、AgentEvent、RunLimits、CancelToken；第一阶段保留 shell Environment 与现有 CLI/trajectory 兼容层，非流式与顺序工具执行不变。
+Consequences: 现有 83 测试与 39 录制用例必须持续通过；`minisweagent-rs` 保留 facade 兼容旧 import；重依赖通过 feature flag 隔离，core 不含 clap/ratatui/parquet/reqwest/libc；流式、并行工具、session/MCP 等留待后续设计。
