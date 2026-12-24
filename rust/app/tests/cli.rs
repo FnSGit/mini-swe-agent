@@ -15,6 +15,8 @@ fn parses_short_and_long_options() {
         "prime",
         "--model-class",
         "litellm",
+        "--base-url",
+        "http://127.0.0.1:24080",
         "--agent-class",
         "interactive",
         "--environment-class",
@@ -35,6 +37,7 @@ fn parses_short_and_long_options() {
     .unwrap();
     assert_eq!(parsed.model_name.as_deref(), Some("prime"));
     assert_eq!(parsed.model_class.as_deref(), Some("litellm"));
+    assert_eq!(parsed.base_url.as_deref(), Some("http://127.0.0.1:24080"));
     assert_eq!(parsed.agent_class.as_deref(), Some("interactive"));
     assert_eq!(parsed.environment_class.as_deref(), Some("local"));
     assert_eq!(parsed.task.as_deref(), Some("Fix it"));
@@ -76,6 +79,7 @@ async fn non_local_environment_does_not_fall_back_to_local() {
     let error = run_mini(MiniArgs {
         model_name: None,
         model_class: None,
+        base_url: None,
         agent_class: None,
         environment_class: None,
         task: Some("task".into()),
@@ -107,6 +111,7 @@ async fn run_mini_executes_deterministic_config_and_writes_trajectory() {
     run_mini(MiniArgs {
         model_name: None,
         model_class: None,
+        base_url: None,
         agent_class: None,
         environment_class: None,
         task: Some("Say hello".into()),
@@ -121,4 +126,91 @@ async fn run_mini_executes_deterministic_config_and_writes_trajectory() {
     let value: Value = serde_json::from_str(&std::fs::read_to_string(output).unwrap()).unwrap();
     assert_eq!(value["info"]["exit_status"], "Submitted");
     assert_eq!(value["trajectory_format"], "mini-swe-agent-1.1");
+}
+
+#[tokio::test]
+async fn base_url_override_reaches_sextant() {
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .insert_header("x-sextant-provider", "p")
+                .insert_header("x-sextant-model", "m")
+                .set_body_json(serde_json::json!({
+                    "choices": [{
+                        "message": {
+                            "role": "assistant",
+                            "content": "running",
+                            "tool_calls": [{
+                                "id": "call_1",
+                                "type": "function",
+                                "function": {
+                                    "name": "bash",
+                                    "arguments": "{\"command\":\"echo COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT\"}"
+                                }
+                            }]
+                        },
+                        "finish_reason": "tool_calls"
+                    }],
+                    "usage": {"prompt_tokens": 10, "completion_tokens": 5}
+                })),
+        )
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/admin/api/model-prices"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "prices": [{
+                "provider": "p",
+                "model": "m",
+                "input": 1.0,
+                "cache": 0.5,
+                "output": 2.0,
+                "currency": "USD"
+            }]
+        })))
+        .mount(&server)
+        .await;
+
+    let dir = tempfile::tempdir().unwrap();
+    let output = dir.path().join("traj.json");
+    let config = dir.path().join("sextant.yaml");
+    std::fs::write(
+        &config,
+        "agent:\n  system_template: sys\n  instance_template: '{{task}}'\n  step_limit: 2\n  cost_limit: 10.0\n  mode: yolo\n  confirm_exit: false\n  context:\n    context_class: full\nmodel:\n  model_class: litellm\n  model_name: test-model\nenvironment:\n  cwd: ''\n  timeout: 10\n",
+    )
+    .unwrap();
+    run_mini(MiniArgs {
+        model_name: None,
+        model_class: None,
+        base_url: Some(server.uri()),
+        agent_class: None,
+        environment_class: None,
+        task: Some("task".into()),
+        yolo: true,
+        cost_limit: None,
+        config_spec: vec![config.display().to_string()],
+        output: Some(output.clone()),
+        exit_immediately: true,
+    })
+    .await
+    .unwrap();
+
+    let requests = server.received_requests().await.unwrap();
+    let body: Value = serde_json::from_slice(
+        &requests
+            .iter()
+            .find(|r| r.url.path() == "/v1/chat/completions")
+            .unwrap()
+            .body,
+    )
+    .unwrap();
+    assert_eq!(body["model"], "test-model");
+    let value: Value = serde_json::from_str(&std::fs::read_to_string(output).unwrap()).unwrap();
+    assert_eq!(value["info"]["config"]["model"]["base_url"], server.uri());
+    assert_eq!(value["info"]["exit_status"], "Submitted");
 }

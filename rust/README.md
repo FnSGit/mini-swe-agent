@@ -57,6 +57,10 @@ mini-swe-agent <entrypoint> [args...]
 # 使用真实模型（需 sextant 服务；模型名经 MSWEA_MODEL_NAME 或 -m 指定）
 mini-swe-agent mini -m anthropic/claude-sonnet-4-5-20250929 -t "Fix the bug in app.py" -y
 
+# 指定 sextant 地址（也可用 SEXTANT_BASE_URL 或全局配置）
+mini-swe-agent mini --base-url http://127.0.0.1:24080 \
+  -m anthropic/claude-sonnet-4-5-20250929 -t "Fix the bug in app.py" -y
+
 # 离线试跑：使用仓库根目录的确定性示例配置
 mini-swe-agent mini -c reference/deterministic.yaml -t "Say hello" -y --exit-immediately -o out.traj.json
 
@@ -70,6 +74,7 @@ mini-swe-agent mini -c mini.yaml -c model.model_kwargs.temperature=0.5 -t "..." 
 | --- | --- |
 | `-m, --model` | 模型名（默认取 `MSWEA_MODEL_NAME`） |
 | `--model-class` | `litellm`、`litellm_textbased`、`litellm_response`、`openrouter*`、`portkey*`、`requesty`、`deterministic` 等（保留原别名） |
+| `--base-url` | sextant 服务地址，覆盖 `model.base_url` / `SEXTANT_BASE_URL` |
 | `--agent-class` | `default`（默认）或 `interactive` |
 | `--environment-class` | `local`、`docker`、`singularity`、`bubblewrap`、`contree`、`swerex_docker`、`swerex_modal` |
 | `-t, --task` | 任务描述 |
@@ -88,18 +93,20 @@ mini-swe-agent config setup
 mini-swe-agent config set MSWEA_MODEL_NAME anthropic/claude-sonnet-4-5-20250929
 mini-swe-agent config set ANTHROPIC_API_KEY sk-...
 mini-swe-agent config unset ANTHROPIC_API_KEY
+mini-swe-agent config set SEXTANT_BASE_URL http://127.0.0.1:24080
 mini-swe-agent config edit
 ```
 
 - 全局配置文件：`~/.config/mini-swe-agent/.env`（`MSWEA_GLOBAL_CONFIG_DIR` 可覆盖目录，`XDG_CONFIG_HOME` 生效）。
-- 首次运行且未配置时会进入交互式 setup；非交互环境可设 `MSWEA_CONFIGURED=true`。
+- 首次运行且未配置时会进入交互式 setup；交互式 `config setup` 会依次询问默认模型、API key 和 sextant 地址（留空使用默认 `http://127.0.0.1:24080`）。管道/非交互场景保持原提示序列，地址用 `SEXTANT_BASE_URL` 或 `config set` 配置。
+- 非交互环境可设 `MSWEA_CONFIGURED=true`。
 - 常用环境变量：`MSWEA_MODEL_NAME`、`MSWEA_CONFIGURED`、`MSWEA_SILENT_STARTUP`、`MSWEA_COST_TRACKING`、`MSWEA_CONFIG_DIR`、`MSWEA_GLOBAL_COST_LIMIT`、`MSWEA_GLOBAL_CALL_LIMIT`。
 
 ### 模型与 sextant
 
 - 非 `deterministic` 的模型类别（`litellm*`、`openrouter*`、`portkey*`、`requesty`）全部由 `SextantModel` 通过本地 sextant HTTP 服务调用：
   - 默认地址 `http://127.0.0.1:24080`：chat 走 `/v1/chat/completions`，response 类走 `/v1/responses`。
-  - 覆盖地址：环境变量 `SEXTANT_BASE_URL` 或配置 `model.base_url`。
+  - 覆盖地址（优先级从高到低）：CLI `--base-url`（`mini`、`hello-world`、`swebench`、`swebench-single`、`programbench`）→ 配置 `model.base_url` → 环境变量/全局 `.env` 的 `SEXTANT_BASE_URL`。
   - 成本通过 `/admin/api/model-prices` 查询；`SEXTANT_ADMIN_TOKEN` 或 `LLM_PROXY_ADMIN_TOKEN` 用于鉴权；`model.cost_tracking: ignore_errors` 或 `MSWEA_COST_TRACKING=ignore_errors` 可忽略未知价格。
   - 上下文窗口可用 `model.context_window` 指定。
 - `deterministic` 模型离线可用，配置示例见仓库根目录 `reference/deterministic.yaml`。
@@ -193,6 +200,11 @@ async fn main() -> anyhow::Result<()> {
 ```
 
 主要模块：`agent`、`model`（`DeterministicModel`、`SextantModel`、`SharedModelStats`）、`environment`、`context`、`config`、`trajectory`、`benchmark`、`inspector`、`cli`、`port`。
+
+## 常见问题
+
+- **`mini-swe-agent config setup` 报 `Got unexpected extra argument(s) (config setup)`**：当前 shell 激活了 Python 虚拟环境（提示符带 `(mini-swe-agent)`）时，`mini-swe-agent` 会命中 `.venv/bin/mini-swe-agent`（Python 原版，只接受 `mini` 参数），不会调用 Rust 二进制。使用 Rust 版请运行 `./mini-swe-agent config setup`、绝对路径，或把 `cargo install --path rust/app` 安装目录放到 `PATH` 前面；Python 原版对应命令是 `mini-extra config setup`。
+- **`config setup` 写入了 API key 但调用仍失败**：Rust 版不直接读取 provider key，密钥和 provider 配置在 sextant 服务端；`config setup` 的 API key 步骤仅为兼容原 CLI。
 
 ## 已知限制
 

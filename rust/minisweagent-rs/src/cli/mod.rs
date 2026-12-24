@@ -39,6 +39,7 @@ use std::time::Duration;
 pub struct MiniArgs {
     pub model_name: Option<String>,
     pub model_class: Option<String>,
+    pub base_url: Option<String>,
     pub agent_class: Option<String>,
     pub environment_class: Option<String>,
     pub task: Option<String>,
@@ -56,6 +57,7 @@ pub fn mini_command() -> Command {
         )
         .arg(Arg::new("model").short('m').long("model").value_name("MODEL"))
         .arg(Arg::new("model-class").long("model-class").value_name("MODEL_CLASS"))
+        .arg(Arg::new("base-url").long("base-url").value_name("URL"))
         .arg(Arg::new("agent-class").long("agent-class").value_name("AGENT_CLASS"))
         .arg(
             Arg::new("environment-class")
@@ -102,6 +104,7 @@ pub fn parse_mini_args(args: &[OsString]) -> std::result::Result<MiniArgs, clap:
     Ok(MiniArgs {
         model_name: matches.get_one::<String>("model").cloned(),
         model_class: matches.get_one::<String>("model-class").cloned(),
+        base_url: matches.get_one::<String>("base-url").cloned(),
         agent_class: matches.get_one::<String>("agent-class").cloned(),
         environment_class: matches.get_one::<String>("environment-class").cloned(),
         task: matches.get_one::<String>("task").cloned(),
@@ -978,6 +981,9 @@ pub async fn run_mini(args: MiniArgs) -> Result<()> {
     if let Some(model_name) = &args.model_name {
         model_overrides.insert("model_name".into(), json!(model_name));
     }
+    if let Some(base_url) = &args.base_url {
+        model_overrides.insert("base_url".into(), json!(base_url));
+    }
     if !model_overrides.is_empty() {
         overrides.insert("model".into(), Value::Object(model_overrides));
     }
@@ -1169,6 +1175,20 @@ fn run_setup() -> Result<()> {
             "API key setup not completed. Totally fine if you have your keys as environment variables.",
         );
     }
+    // Ask for the sextant endpoint only in an interactive terminal so piped setup scripts keep
+    // the original prompt sequence; non-interactive users can set SEXTANT_BASE_URL directly.
+    if std::io::stdin().is_terminal() {
+        let default_url = std::env::var("SEXTANT_BASE_URL").unwrap_or_default();
+        let url = prompt_line(
+            "Enter your sextant base URL (leave blank for http://127.0.0.1:24080): ",
+            &default_url,
+        )
+        .trim()
+        .to_string();
+        if !url.is_empty() {
+            write_env_key("SEXTANT_BASE_URL", &url)?;
+        }
+    }
     write_env_key("MSWEA_CONFIGURED", "true")?;
     crate::config::reload_config();
     println!();
@@ -1359,6 +1379,7 @@ pub(crate) fn run_hello_world_cli(args: &[OsString]) -> ExitCode {
         .collect();
     let mut task = None;
     let mut model = None;
+    let mut base_url = None;
     let mut index = 0;
     while index < words.len() {
         match words[index].as_str() {
@@ -1370,6 +1391,10 @@ pub(crate) fn run_hello_world_cli(args: &[OsString]) -> ExitCode {
                 model = words.get(index + 1).cloned();
                 index += 2;
             }
+            "--base-url" => {
+                base_url = words.get(index + 1).cloned();
+                index += 2;
+            }
             _ => index += 1,
         }
     }
@@ -1378,6 +1403,7 @@ pub(crate) fn run_hello_world_cli(args: &[OsString]) -> ExitCode {
     let args = MiniArgs {
         model_name: model,
         model_class: None,
+        base_url,
         agent_class: Some("default".into()),
         environment_class: None,
         task: Some(task),
