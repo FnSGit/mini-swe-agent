@@ -189,20 +189,19 @@ impl ProviderModel {
             }
             ProviderProtocol::AnthropicMessages => {
                 let (system, api_messages) = anthropic_messages(messages)?;
-                let budget = self
-                    .config
-                    .thinking_level
-                    .and_then(ThinkingLevel::anthropic_budget);
-                // Anthropic requires max_tokens > budget_tokens when thinking is enabled.
-                let default_max_tokens = budget.map_or(DEFAULT_ANTHROPIC_MAX_TOKENS, |budget| {
-                    (u64::from(budget) + 4096).max(DEFAULT_ANTHROPIC_MAX_TOKENS)
-                });
-                body.insert("max_tokens".into(), json!(default_max_tokens));
-                if let Some(budget) = budget {
-                    body.insert(
-                        "thinking".into(),
-                        json!({"type": "enabled", "budget_tokens": budget}),
-                    );
+                body.insert("max_tokens".into(), json!(DEFAULT_ANTHROPIC_MAX_TOKENS));
+                match self.config.thinking_level {
+                    Some(ThinkingLevel::Off) => {
+                        // Explicit off must override models that enable thinking by default.
+                        body.insert("thinking".into(), json!({"type": "disabled"}));
+                    }
+                    Some(level) => {
+                        if let Some(effort) = level.anthropic_effort() {
+                            body.insert("thinking".into(), json!({"type": "adaptive"}));
+                            body.insert("output_config".into(), json!({"effort": effort}));
+                        }
+                    }
+                    None => {}
                 }
                 if let Some(system) = system {
                     body.insert("system".into(), Value::String(system));
