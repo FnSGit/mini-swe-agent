@@ -166,13 +166,6 @@ model:
 
 | 级别 | sextant Chat/Responses | 直连 OpenAI Chat | 直连 Anthropic Messages |
 | --- | --- | --- | --- |
-| `off` | 不发字段 | 不发字段 | 不发 `thinking` |
-| `minimal` | `low` | `minimal` | `budget_tokens: 1024` |
-| `low` | `low` | `low` | `budget_tokens: 4096` |
-| `medium` | `medium` | `medium` | `budget_tokens: 8192` |
-| `high` | `high` | `high` | `budget_tokens: 16000` |
-| `xhigh` | `high` | `high` | `budget_tokens: 32000` |
-| `max` | `high` | `high` | `budget_tokens: 64000` |
 | `off` | 不发字段 | 不发字段 | `thinking: {"type":"disabled"}` |
 | `minimal` | `low` | `minimal` | `adaptive` + effort `low` |
 | `low` | `low` | `low` | `adaptive` + effort `low` |
@@ -181,9 +174,6 @@ model:
 | `xhigh` | `high` | `high` | `adaptive` + effort `xhigh` |
 | `max` | `high` | `high` | `adaptive` + effort `max` |
 
-- sextant：Chat 请求发送 `reasoning_effort`，Responses 请求发送 `reasoning: {effort: ...}`；sextant 再按后端协议转换（Anthropic 用 `budget_tokens`，OpenAI 用 `reasoning_effort`）。sextant 入站只识别 `low`/`medium`/`high`，所以 `minimal` 归到 `low`，`xhigh`/`max` 归到 `high`。
-- 直连 Anthropic：默认 `max_tokens` 自动设为 `budget_tokens + 4096`，避免 Anthropic 要求的 `max_tokens > budget_tokens`；如显式设置 `model_kwargs.max_tokens` 则以它为准。历史消息里的 `thinking` / `redacted_thinking` 块会按原顺序回传。
-- 原始覆盖：`model_kwargs` 中的 `reasoning_effort`、`reasoning`、`thinking` 仍会原样合并进请求体，并覆盖 `thinking_level` 的自动映射。
 - sextant：Chat 请求发送 `reasoning_effort`，Responses 请求发送 `reasoning: {effort: ...}`；sextant 再按后端协议转换（Anthropic 默认下发 `thinking: {type:"adaptive"}` + `output_config.effort`，OpenAI 用 `reasoning_effort`）。sextant 入站只识别 `low`/`medium`/`high`，所以 `minimal` 归到 `low`，`xhigh`/`max` 归到 `high`。
 - 直连 Anthropic：默认使用 adaptive thinking（`thinking: {"type":"adaptive"}` + `output_config: {"effort": ...}`），不再下发 `budget_tokens`；`off` 显式发送 `{"type":"disabled"}`，避免默认开启思考的模型静默思考。历史消息里的 `thinking` / `redacted_thinking` 块会按原顺序回传。
 - 原始覆盖：`model_kwargs` 中的 `reasoning_effort`、`reasoning`、`thinking`、`output_config` 仍会原样合并进请求体，并覆盖 `thinking_level` 的自动映射；需要老式 `enabled + budget_tokens` 时可直接用 `model_kwargs.thinking` 覆盖。

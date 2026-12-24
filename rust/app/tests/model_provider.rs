@@ -299,7 +299,6 @@ async fn missing_pricing_errors_by_default() {
 }
 
 #[tokio::test]
-async fn anthropic_thinking_level_sets_budget_and_preserves_thinking_blocks() {
 async fn anthropic_thinking_level_uses_adaptive_effort_and_preserves_thinking_blocks() {
     let server = MockServer::start().await;
     Mock::given(method("POST"))
@@ -346,11 +345,6 @@ async fn anthropic_thinking_level_uses_adaptive_effort_and_preserves_thinking_bl
         .unwrap();
     let requests = server.received_requests().await.unwrap();
     let first: Value = serde_json::from_slice(&requests[0].body).unwrap();
-    assert_eq!(
-        first["thinking"],
-        json!({"type": "enabled", "budget_tokens": 8192})
-    );
-    assert_eq!(first["max_tokens"], 12288);
     assert_eq!(first["thinking"], json!({"type": "adaptive"}));
     assert_eq!(first["output_config"], json!({"effort": "medium"}));
     assert_eq!(first["max_tokens"], 4096);

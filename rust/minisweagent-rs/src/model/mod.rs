@@ -73,18 +73,10 @@ impl ThinkingLevel {
         }
     }
 
-    /// Anthropic extended-thinking budget, matching sextant's level table.
-    pub fn anthropic_budget(self) -> Option<u32> {
     /// Anthropic adaptive thinking `output_config.effort`; `Minimal` maps up to `low`.
     pub fn anthropic_effort(self) -> Option<&'static str> {
         match self {
             Self::Off => None,
-            Self::Minimal => Some(1024),
-            Self::Low => Some(4096),
-            Self::Medium => Some(8192),
-            Self::High => Some(16000),
-            Self::Xhigh => Some(32000),
-            Self::Max => Some(64000),
             Self::Minimal | Self::Low => Some("low"),
             Self::Medium => Some("medium"),
             Self::High => Some("high"),
