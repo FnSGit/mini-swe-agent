@@ -61,14 +61,6 @@ fn run_mini_entry(args: &[OsString]) -> ExitCode {
 }
 
 fn run_mini_extra(args: &[OsString]) -> ExitCode {
-    let words: Vec<String> = args
-        .iter()
-        .map(|arg| arg.to_string_lossy().into_owned())
-        .collect();
-    if words.len() <= 1 && (words.is_empty() || words[0] == "-h" || words[0] == "--help") {
-        print!("{HELP_MINI_EXTRA}");
-        return ExitCode::SUCCESS;
-    }
     let mut lookup = args.to_vec();
     if lookup.first().is_some_and(|first| first == "mini-e") {
         lookup[0] = OsString::from("mini-extra");
@@ -77,8 +69,12 @@ fn run_mini_extra(args: &[OsString]) -> ExitCode {
         print!("{}", crate::cli::render_help(help));
         return ExitCode::SUCCESS;
     }
-    let rest = &args[1..];
-    match words[0].as_str() {
+    let Some(subcommand) = args.get(1).and_then(|arg| arg.to_str()) else {
+        print!("{HELP_MINI_EXTRA}");
+        return ExitCode::SUCCESS;
+    };
+    let rest = &args[2..];
+    match subcommand {
         "config" => run_config_cli(rest),
         "inspect" | "i" | "inspector" => run_inspector_cli(rest),
         "swebench" => run_swebench_entry(rest),
