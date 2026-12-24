@@ -1,0 +1,221 @@
+# mini-SWE-agent Rust 版
+
+纯 Rust 实现的 mini-SWE-agent，不依赖 Python 运行时。包含：
+
+- `minisweagent-rs`：库 crate（agent、model、environment、context、config、trajectory、benchmark、inspector、CLI 分发）。
+- `mini-swe-agent` / `mini-inspector`：两个二进制（`rust/app`）。
+
+CLI 入口、参数、退出码、成功输出与 trajectory JSON 与原 Python 版兼容；设计决策见 `DECISIONS.md`，迁移状态与验证见 `HANDOFF.md`，模块映射见 `MAP.md`。
+
+## 环境要求
+
+- Rust 1.97+（edition 2024）
+- POSIX shell（`local` 环境通过 `sh -c` 执行命令）
+- 真实 LLM 调用需要本地 [sextant] 服务（默认 `http://127.0.0.1:24080`；见下文「模型与 sextant」）
+- 按所选环境可选依赖：`docker`、`singularity`、`bwrap`、SWE-ReX 服务或 Contree API
+
+## 构建与安装
+
+在 `rust/` 目录下执行：
+
+```bash
+cargo build --release          # 产物：target/release/mini-swe-agent、target/release/mini-inspector
+cargo install --path app       # 安装到 ~/.cargo/bin（可用 --root 指定前缀）
+cargo test --workspace         # 运行全部测试
+```
+
+不安装也可以直接跑：
+
+```bash
+cargo run --bin mini-swe-agent -- mini -t "Say hello" -y
+```
+
+## 入口与用法
+
+`mini-swe-agent` 的第一个参数是入口名（对应原 `all_entrypoints.py`）：
+
+```bash
+mini-swe-agent <entrypoint> [args...]
+```
+
+| 入口 | 作用 |
+| --- | --- |
+| `mini` / `mini-swe-agent` | 运行 agent |
+| `mini-extra` / `mini-e` | 额外子命令：`config`、`inspect`/`i`/`inspector`、`swebench`、`swebench-single`、`programbench` |
+| `config` | 管理全局配置（`.env`） |
+| `inspector` | 浏览 trajectory |
+| `hello-world` | 最小示例（真实模型） |
+| `swebench` / `swebench-single` / `programbench` | 基准测试 |
+
+无参数或 `--help` 会打印入口列表；各入口的完整帮助：`mini-swe-agent mini --help`、`mini-swe-agent swebench --help` 等。
+
+> 原 Python 版安装后是独立命令 `mini`、`mini-extra` 等；Rust 版只有 `mini-swe-agent` 与 `mini-inspector`，按入口名分发。需要旧命令名可加别名：`alias mini='mini-swe-agent mini'`。
+
+### 运行 agent（`mini`）
+
+```bash
+# 使用真实模型（需 sextant 服务；模型名经 MSWEA_MODEL_NAME 或 -m 指定）
+mini-swe-agent mini -m anthropic/claude-sonnet-4-5-20250929 -t "Fix the bug in app.py" -y
+
+# 离线试跑：使用仓库根目录的确定性示例配置
+mini-swe-agent mini -c reference/deterministic.yaml -t "Say hello" -y --exit-immediately -o out.traj.json
+
+# 多个配置递归合并（-c 覆盖默认配置，需显式带上基础配置）
+mini-swe-agent mini -c mini.yaml -c model.model_kwargs.temperature=0.5 -t "..." -y
+```
+
+常用选项：
+
+| 选项 | 说明 |
+| --- | --- |
+| `-m, --model` | 模型名（默认取 `MSWEA_MODEL_NAME`） |
+| `--model-class` | `litellm`、`litellm_textbased`、`litellm_response`、`openrouter*`、`portkey*`、`requesty`、`deterministic` 等（保留原别名） |
+| `--agent-class` | `default`（默认）或 `interactive` |
+| `--environment-class` | `local`、`docker`、`singularity`、`bubblewrap`、`contree`、`swerex_docker`、`swerex_modal` |
+| `-t, --task` | 任务描述 |
+| `-y, --yolo` | 不询问确认 |
+| `-l, --cost-limit` | 成本上限（0 表示禁用） |
+| `-c, --config` | 配置文件路径、内置配置名或 `key=value`，可多次指定 |
+| `-o, --output` | trajectory 输出路径 |
+| `--exit-immediately` | 退出前不询问确认 |
+
+内置配置（编译进二进制，无需 Python 源码树）：`default.yaml`、`mini.yaml`、`mini_textbased.yaml`，以及 `swebench.yaml`、`swebench_backticks.yaml`、`swebench_modal.yaml`、`swebench_xml.yaml`、`programbench.yaml`。
+
+### 全局配置（`config`）
+
+```bash
+mini-swe-agent config setup
+mini-swe-agent config set MSWEA_MODEL_NAME anthropic/claude-sonnet-4-5-20250929
+mini-swe-agent config set ANTHROPIC_API_KEY sk-...
+mini-swe-agent config unset ANTHROPIC_API_KEY
+mini-swe-agent config edit
+```
+
+- 全局配置文件：`~/.config/mini-swe-agent/.env`（`MSWEA_GLOBAL_CONFIG_DIR` 可覆盖目录，`XDG_CONFIG_HOME` 生效）。
+- 首次运行且未配置时会进入交互式 setup；非交互环境可设 `MSWEA_CONFIGURED=true`。
+- 常用环境变量：`MSWEA_MODEL_NAME`、`MSWEA_CONFIGURED`、`MSWEA_SILENT_STARTUP`、`MSWEA_COST_TRACKING`、`MSWEA_CONFIG_DIR`、`MSWEA_GLOBAL_COST_LIMIT`、`MSWEA_GLOBAL_CALL_LIMIT`。
+
+### 模型与 sextant
+
+- 非 `deterministic` 的模型类别（`litellm*`、`openrouter*`、`portkey*`、`requesty`）全部由 `SextantModel` 通过本地 sextant HTTP 服务调用：
+  - 默认地址 `http://127.0.0.1:24080`：chat 走 `/v1/chat/completions`，response 类走 `/v1/responses`。
+  - 覆盖地址：环境变量 `SEXTANT_BASE_URL` 或配置 `model.base_url`。
+  - 成本通过 `/admin/api/model-prices` 查询；`SEXTANT_ADMIN_TOKEN` 或 `LLM_PROXY_ADMIN_TOKEN` 用于鉴权；`model.cost_tracking: ignore_errors` 或 `MSWEA_COST_TRACKING=ignore_errors` 可忽略未知价格。
+  - 上下文窗口可用 `model.context_window` 指定。
+- `deterministic` 模型离线可用，配置示例见仓库根目录 `reference/deterministic.yaml`。
+
+### 环境（`--environment-class`）
+
+| 类 | 依赖 |
+| --- | --- |
+| `local` | POSIX `sh`（默认） |
+| `docker` | `docker` CLI（`MSWEA_DOCKER_EXECUTABLE` 可覆盖） |
+| `singularity` | `singularity`（`MSWEA_SINGULARITY_EXECUTABLE` 可覆盖） |
+| `bubblewrap` | `bwrap`（`MSWEA_BUBBLEWRAP_EXECUTABLE` 可覆盖） |
+| `contree` | Contree HTTP API（`CONTREE_BASE_URL`、`CONTREE_TOKEN`/`NEBIUS_API_KEY`、`NEBIUS_PROJECT_ID`） |
+| `swerex_docker` | 本地 SWE-ReX 服务（自动启动/连接） |
+| `swerex_modal` | 预创建的 SWE-ReX endpoint（配置 `host`、可选 `port`/`auth_token`）；不支持自动创建 Modal sandbox |
+
+### 轨迹检查器（`inspector` / `mini-inspector`）
+
+```bash
+mini-swe-agent inspector .                       # 扫描目录下所有 *.traj.json
+mini-swe-agent inspector path/to/run.traj.json --no-reasoning
+mini-inspector path/to/dir --reasoning
+```
+
+按键：`l`/`→` 下一步，`h`/`←` 上一步，`0` 首步，`$` 末步，`L`/`H` 切换轨迹，`j`/`k`（或方向键）滚动，`r` 切换 reasoning 显示，`q`/`Esc` 退出。
+
+### 基准测试
+
+```bash
+# SWE-bench 批量
+mini-swe-agent swebench --subset verified --split test -m anthropic/claude-sonnet-4-5-20250929 --workers 4 -o results/
+
+# SWE-bench 单实例
+mini-swe-agent swebench-single --subset verified --split test -m anthropic/claude-sonnet-4-5-20250929 -i 0
+
+# ProgramBench 批量
+mini-swe-agent programbench --workers 4 -o results/
+```
+
+- `--subset` 支持内置名称（`full`、`verified`、`lite`、`multimodal`、`multilingual`、`smith`、`rebench`）、本地 JSON/JSONL/Parquet 文件或目录（Hugging Face 风格，`<split>.jsonl` / `<split>-*.parquet`）、以及 Hugging Face datasets-server 可服务的标准数据集。**不支持**需要 Python `datasets` 脚本的数据集。
+- 批量选项：`--slice`、`--filter`、`--shuffle`、`--redo-existing`、`--workers`、`--output`；结果包含 `preds.json`（SWE-bench）、`exit_statuses_*.yaml` 与 `minisweagent.log`。
+- ProgramBench 任务目录按 `PROGRAMBENCH_TASKS_DIR` → `.venv`/`VIRTUAL_ENV`/`PYTHONPATH` 下的 `programbench/data/tasks` → 系统路径查找；需要 `docker` 环境拷贝 submission。
+
+### hello-world
+
+```bash
+mini-swe-agent hello-world -t "Say hello" -m anthropic/claude-sonnet-4-5-20250929
+```
+
+需要可用的 sextant 服务与模型名。
+
+## 作为 Rust 库使用
+
+```toml
+[dependencies]
+minisweagent-rs = { path = "../rust/minisweagent-rs" }
+```
+
+最小示例（确定性模型 + 本地环境）：
+
+```rust
+use minisweagent_rs::agent::{AgentConfig, DefaultAgent};
+use minisweagent_rs::environment::{LocalEnvironment, LocalEnvironmentConfig};
+use minisweagent_rs::model::{DeterministicModel, DeterministicModelConfig};
+use minisweagent_rs::trajectory::Message;
+use serde_json::{Map, json};
+
+#[tokio::main]
+async fn main() -> anyhow::Result<()> {
+    let mut extra = Map::new();
+    extra.insert(
+        "actions".into(),
+        json!([{"command": "echo COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT"}]),
+    );
+    extra.insert("cost".into(), json!(1.0));
+    let model = DeterministicModel::new(DeterministicModelConfig {
+        outputs: vec![Message::new("assistant", json!("Finishing the task.")).with_extra(extra)],
+        ..Default::default()
+    })?;
+    let env = LocalEnvironment::new(LocalEnvironmentConfig::default())?;
+    let config = AgentConfig {
+        system_template: "You are a helpful assistant.".into(),
+        instance_template: "Task: {{task}}".into(),
+        step_limit: 5,
+        ..Default::default()
+    };
+    let mut agent = DefaultAgent::new(model, env, config)?;
+    agent.run("Say hello", json!({})).await?;
+    Ok(())
+}
+```
+
+主要模块：`agent`、`model`（`DeterministicModel`、`SextantModel`、`SharedModelStats`）、`environment`、`context`、`config`、`trajectory`、`benchmark`、`inspector`、`cli`、`port`。
+
+## 已知限制
+
+- **Modal 自动创建 sandbox**：不支持。`SwerexModalEnvironment` 只连接预创建的 SWE-ReX endpoint（`host`）；未提供 `host` 时直接报错，原因见 `research/modal.md`。
+- **Python import API**：不提供（ADR-001/009）；库调用方使用 Rust 公共 API。
+- **Hugging Face script 数据集**：不支持（ADR-008）。
+- **失败用例 stderr 文本**：退出码与成功输出逐字兼容；非零退出的 stderr 只保证非空，不复刻 Python Rich traceback（ADR-025）。
+- **Rich 外观**：ANSI 颜色与面板布局与 Python 不同，文本内容、换行与退出码一致（ADR-007）。
+- **Inspector**：ratatui 实现，缺少原版的 `e`/`E`（jless）与 `R`（reload）按键（ADR-006）。
+
+## 开发与验证
+
+```bash
+cargo fmt --manifest-path rust/Cargo.toml --all -- --check
+cargo clippy --manifest-path rust/Cargo.toml --workspace --all-targets -- -D warnings
+cargo test --manifest-path rust/Cargo.toml --workspace
+```
+
+差分回放（需要仓库根目录的 `reference/` 与 `.venv`）：
+
+```bash
+PATH="$PWD/reference:$PATH" rust-anything app replay . --build "cargo run --quiet --manifest-path rust/app/Cargo.toml --bin mini-swe-agent --"
+PATH="$PWD/reference:$PATH" rust-anything app drift .
+```
+
+详见 `HANDOFF.md`。
