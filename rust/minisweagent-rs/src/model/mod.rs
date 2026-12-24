@@ -4,11 +4,13 @@ use serde_json::Value;
 
 pub mod actions;
 pub mod deterministic;
+pub mod provider;
 pub mod sextant;
 pub mod stats;
 
 pub use actions::{Action, FormatError, actions_to_value, bash_tool, parse_toolcall_actions};
 pub use deterministic::{DeterministicModel, DeterministicModelConfig};
+pub use provider::{ModelPricing, ProviderModel, ProviderModelConfig, ProviderProtocol};
 pub use sextant::{CostTracking, SextantModel, SextantModelConfig};
 pub use stats::{ModelStats, SharedModelStats, shared_stats};
 
@@ -37,6 +39,7 @@ pub fn model_kind_from_class(spec: &str) -> ModelKind {
 /// without dynamic dispatch over the whole trait.
 pub enum AnyModel {
     Deterministic(DeterministicModel),
+    Provider(ProviderModel),
     Sextant(SextantModel),
 }
 
@@ -44,6 +47,7 @@ impl AnyModel {
     pub fn model_name(&self) -> &str {
         match self {
             Self::Deterministic(_) => "deterministic",
+            Self::Provider(model) => model.config().model_name.as_str(),
             Self::Sextant(model) => model.config().model_name.as_str(),
         }
     }
@@ -54,6 +58,7 @@ impl Model for AnyModel {
     async fn query(&self, messages: &[Message], kwargs: &Value) -> anyhow::Result<Message> {
         match self {
             Self::Deterministic(model) => model.query(messages, kwargs).await,
+            Self::Provider(model) => model.query(messages, kwargs).await,
             Self::Sextant(model) => model.query(messages, kwargs).await,
         }
     }
@@ -61,6 +66,7 @@ impl Model for AnyModel {
     async fn query_text(&self, messages: &[Message]) -> anyhow::Result<Message> {
         match self {
             Self::Deterministic(model) => model.query_text(messages).await,
+            Self::Provider(model) => model.query_text(messages).await,
             Self::Sextant(model) => model.query_text(messages).await,
         }
     }
@@ -73,6 +79,7 @@ impl Model for AnyModel {
     ) -> Message {
         match self {
             Self::Deterministic(model) => model.format_message(role, content, extra),
+            Self::Provider(model) => model.format_message(role, content, extra),
             Self::Sextant(model) => model.format_message(role, content, extra),
         }
     }
@@ -87,6 +94,9 @@ impl Model for AnyModel {
             Self::Deterministic(model) => {
                 model.format_observation_messages(message, outputs, template_vars)
             }
+            Self::Provider(model) => {
+                model.format_observation_messages(message, outputs, template_vars)
+            }
             Self::Sextant(model) => {
                 model.format_observation_messages(message, outputs, template_vars)
             }
@@ -96,6 +106,7 @@ impl Model for AnyModel {
     fn context_window(&self) -> usize {
         match self {
             Self::Deterministic(model) => model.context_window(),
+            Self::Provider(model) => model.context_window(),
             Self::Sextant(model) => model.context_window(),
         }
     }
@@ -103,6 +114,7 @@ impl Model for AnyModel {
     async fn resolve_context_window(&self) -> anyhow::Result<usize> {
         match self {
             Self::Deterministic(model) => model.resolve_context_window().await,
+            Self::Provider(model) => model.resolve_context_window().await,
             Self::Sextant(model) => model.resolve_context_window().await,
         }
     }
@@ -110,6 +122,7 @@ impl Model for AnyModel {
     fn get_template_vars(&self) -> Value {
         match self {
             Self::Deterministic(model) => model.get_template_vars(),
+            Self::Provider(model) => model.get_template_vars(),
             Self::Sextant(model) => model.get_template_vars(),
         }
     }
@@ -117,6 +130,7 @@ impl Model for AnyModel {
     fn serialize(&self) -> Value {
         match self {
             Self::Deterministic(model) => model.serialize(),
+            Self::Provider(model) => model.serialize(),
             Self::Sextant(model) => model.serialize(),
         }
     }

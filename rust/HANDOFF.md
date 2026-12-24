@@ -40,6 +40,6 @@ Upstream or revert these patches as needed; the repo itself is unaffected by the
 ## Known limits
 
 - Modal sandbox creation needs the Modal Python SDK; `SwerexModalEnvironment` connects to a pre-created SWE-ReX endpoint (`rust/research/modal.md`).
-- Live LLM calls go through the sextant sidecar (ADR-004).
+- Live LLM calls default to the sextant sidecar (ADR-004); direct OpenAI Chat/Anthropic Messages providers are available via `ProviderModel` (ADR-028).
 - Non-standard Hugging Face script datasets are out of scope (ADR-008).
 - `app drift` exits 1 while documented examples remain unrecorded (see above).

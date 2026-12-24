@@ -214,3 +214,131 @@ async fn base_url_override_reaches_sextant() {
     assert_eq!(value["info"]["config"]["model"]["base_url"], server.uri());
     assert_eq!(value["info"]["exit_status"], "Submitted");
 }
+
+#[tokio::test]
+async fn openai_model_class_uses_direct_provider() {
+    use wiremock::matchers::{header, method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .and(header("authorization", "Bearer test-key"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "choices": [{
+                "message": {
+                    "role": "assistant",
+                    "content": "running",
+                    "tool_calls": [{
+                        "id": "call_1",
+                        "type": "function",
+                        "function": {
+                            "name": "bash",
+                            "arguments": "{\"command\":\"echo COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT\"}"
+                        }
+                    }]
+                },
+                "finish_reason": "tool_calls"
+            }],
+            "usage": {"prompt_tokens": 10, "completion_tokens": 5}
+        })))
+        .mount(&server)
+        .await;
+
+    let dir = tempfile::tempdir().unwrap();
+    let output = dir.path().join("traj.json");
+    let config = dir.path().join("openai.yaml");
+    std::fs::write(
+        &config,
+        "agent:\n  system_template: sys\n  instance_template: '{{task}}'\n  step_limit: 2\n  cost_limit: 10.0\n  mode: yolo\n  confirm_exit: false\n  context:\n    context_class: full\nmodel:\n  model_class: openai\n  model_name: test-model\n  api_key: test-key\n  pricing:\n    input: 1.0\n    output: 2.0\nenvironment:\n  cwd: ''\n  timeout: 10\n",
+    )
+    .unwrap();
+    run_mini(MiniArgs {
+        model_name: None,
+        model_class: None,
+        base_url: Some(server.uri()),
+        agent_class: None,
+        environment_class: None,
+        task: Some("task".into()),
+        yolo: true,
+        cost_limit: None,
+        config_spec: vec![config.display().to_string()],
+        output: Some(output.clone()),
+        exit_immediately: true,
+    })
+    .await
+    .unwrap();
+
+    let requests = server.received_requests().await.unwrap();
+    assert!(
+        requests
+            .iter()
+            .all(|request| request.url.path() != "/admin/api/model-prices")
+    );
+    assert!(
+        requests
+            .iter()
+            .any(|request| request.url.path() == "/v1/chat/completions")
+    );
+    let value: Value = serde_json::from_str(&std::fs::read_to_string(output).unwrap()).unwrap();
+    assert_eq!(value["info"]["config"]["model"]["protocol"], "openai");
+    assert_eq!(value["info"]["exit_status"], "Submitted");
+}
+
+#[tokio::test]
+async fn model_protocol_anthropic_uses_direct_messages_api() {
+    use wiremock::matchers::{header, method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/messages"))
+        .and(header("x-api-key", "test-key"))
+        .and(header("anthropic-version", "2023-06-01"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "content": [{
+                "type": "tool_use",
+                "id": "toolu_1",
+                "name": "bash",
+                "input": {"command": "echo COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT"}
+            }],
+            "stop_reason": "tool_use",
+            "usage": {"input_tokens": 10, "output_tokens": 5}
+        })))
+        .mount(&server)
+        .await;
+
+    let dir = tempfile::tempdir().unwrap();
+    let output = dir.path().join("traj.json");
+    let config = dir.path().join("anthropic.yaml");
+    std::fs::write(
+        &config,
+        "agent:\n  system_template: sys\n  instance_template: '{{task}}'\n  step_limit: 2\n  cost_limit: 10.0\n  mode: yolo\n  confirm_exit: false\n  context:\n    context_class: full\nmodel:\n  protocol: anthropic\n  model_name: test-claude\n  api_key: test-key\n  pricing:\n    input: 1.0\n    output: 2.0\nenvironment:\n  cwd: ''\n  timeout: 10\n",
+    )
+    .unwrap();
+    run_mini(MiniArgs {
+        model_name: None,
+        model_class: None,
+        base_url: Some(server.uri()),
+        agent_class: None,
+        environment_class: None,
+        task: Some("task".into()),
+        yolo: true,
+        cost_limit: None,
+        config_spec: vec![config.display().to_string()],
+        output: Some(output.clone()),
+        exit_immediately: true,
+    })
+    .await
+    .unwrap();
+
+    let requests = server.received_requests().await.unwrap();
+    assert!(
+        requests
+            .iter()
+            .any(|request| request.url.path() == "/v1/messages")
+    );
+    let value: Value = serde_json::from_str(&std::fs::read_to_string(output).unwrap()).unwrap();
+    assert_eq!(value["info"]["config"]["model"]["protocol"], "anthropic");
+    assert_eq!(value["info"]["exit_status"], "Submitted");
+}

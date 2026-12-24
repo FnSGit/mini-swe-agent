@@ -193,3 +193,9 @@ Status: accepted (2026-12-24)
 Context: 原实现运行时读取仓库 `src/minisweagent/config/*.yaml`；lift 后的 `rust/app` 不能读取 Python 源码树。
 Decision: 把内置 YAML 配置复制到 `rust/minisweagent-rs/assets/config/`，用 `include_str!` 编译进库；仓库根 `src/minisweagent/config/` 保留为差分参考。
 Consequences: 修改内置配置需同步 `rust/minisweagent-rs/assets/config/`；`rust-anything app lift` 的 assets 检查通过。
+
+## ADR-028: 直连 OpenAI/Anthropic 协议
+Status: accepted (2026-12-24)
+Context: 原版通过 litellm 直接调用 provider；Rust 端口此前把所有非 deterministic 模型交给 sextant，使 sextant 成为硬依赖。agent 本质上是 LLM 客户端，应支持直接调用 OpenAI 兼容或 Anthropic 协议；sextant 作为默认路由但不是必须。
+Decision: 新增 `ProviderModel`（`model/provider.rs`），实现 OpenAI Chat Completions 与 Anthropic Messages 两种直连协议。通过 `model_class`（`openai`/`openai_compatible`/`openai_chat`/`anthropic`/`anthropic_messages`）、`model.protocol` 或 `model_kwargs.custom_llm_provider` 显式启用；未启用时继续走 `SextantModel`，保持默认兼容。支持 `model.api_key`/环境变量、`model.base_url`、`model.pricing`/`model.cost_per_call` 或 `cost_tracking: ignore_errors`。
+Consequences: 默认行为和已有录制用例不变；直连模式不依赖 sextant，但只覆盖 OpenAI Chat 与 Anthropic Messages 两种协议；未配置价格时默认仍要求显式忽略成本，与原版未注册模型的行为一致。

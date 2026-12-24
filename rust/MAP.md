@@ -14,6 +14,7 @@ Lifted with `rust-anything app lift .` on 2026-12-24: `rust/app` is a pure Rust 
 | `src/minisweagent/` (merged core) | 1 | done | `minisweagent_rs::{agent,context,environment,model,cli,port}` | agents/context/environments/models/run; dynamic imports replaced by registry |
 | `src/minisweagent/environments/extra/` | 2 | done | `minisweagent_rs::environment::{bubblewrap,contree,modal,swerex}` | modal entry connects to a pre-created SWE-ReX endpoint |
 | `src/minisweagent/models/extra/` | 2 | done | `minisweagent_rs::model` | deterministic test models |
+| `src/minisweagent/models/` (provider HTTP) | 2 | done | `minisweagent_rs::model::provider` | direct OpenAI Chat/Anthropic Messages plus sextant default |
 | `src/minisweagent/run/benchmarks/utils/` | 2 | done | `minisweagent_rs::benchmark::progress` | batch progress helpers |
 | `src/minisweagent/run/benchmarks/` | 3 | done | `minisweagent_rs::benchmark` + `cli::benchmark` | SWE-bench, SWE-bench single, ProgramBench |
 
