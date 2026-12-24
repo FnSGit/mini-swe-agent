@@ -28,4 +28,17 @@
 
 之后你可以用 `pytest -n auto` 运行 `pytest`（这会在所有核心上并行执行测试以加速）。
 
+## 翻译
+
+中文译文位于 `docs/zh/`，与 `docs/` 逐页对应。修改英文页面或新增页面后：
+
+```bash
+python scripts/translate_docs.py                  # translate new or changed pages
+python scripts/translate_docs.py usage/mini.md    # restrict to path suffixes
+python scripts/translate_docs.py --force          # retranslate everything
+python scripts/translate_docs.py --check          # verify the mirror, no model calls
+```
+
+脚本调用 OpenAI 兼容接口（`TRANSLATE_BASE_URL`、`TRANSLATE_MODEL`，默认是提供 `qwen4-35b` 的本地代理），校验代码围栏、链接、mkdocs 指令、admonition 类型与 HTML 标签在翻译后保持一致，并把每个已翻译页面的源文件哈希记录在 `docs/zh/.translate-manifest.json`。
+
 {% include-markdown "zh/_footer.md" %}

@@ -28,4 +28,17 @@ Make sure to follow the dev setup instructions in [quickstart.md](quickstart.md)
 
 After that you can run `pytest` with `pytest -n auto` (this parallelizes the tests across all cores for speedup).
 
+## Translations
+
+The Chinese translation lives in `docs/zh/` and mirrors `docs/` page by page. After changing an English page, or after adding a new one:
+
+```bash
+python scripts/translate_docs.py                  # translate new or changed pages
+python scripts/translate_docs.py usage/mini.md    # restrict to path suffixes
+python scripts/translate_docs.py --force          # retranslate everything
+python scripts/translate_docs.py --check          # verify the mirror, no model calls
+```
+
+The script calls an OpenAI-compatible endpoint (`TRANSLATE_BASE_URL`, `TRANSLATE_MODEL`, by default a local proxy serving `qwen4-35b`), verifies that code fences, links, mkdocs directives, admonition types and HTML tags survive the translation, and records the source hash of every translated page in `docs/zh/.translate-manifest.json`.
+
 {% include-markdown "_footer.md" %}
