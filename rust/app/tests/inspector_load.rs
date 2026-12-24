@@ -1,4 +1,4 @@
-use mini_swe_agent::inspector::load::{
+use minisweagent_rs::inspector::load::{
     get_content_string, load_trajectory, messages_to_steps, sanitize_text,
 };
 use serde_json::{Value, json};
@@ -6,7 +6,7 @@ use std::path::PathBuf;
 
 fn repo_path(path: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../")
+        .join("tests/fixtures")
         .join(path)
 }
 
@@ -18,10 +18,10 @@ fn write_json(dir: &tempfile::TempDir, name: &str, value: &Value) -> PathBuf {
 
 #[test]
 fn loads_list_and_messages_object_formats() {
-    let simple = load_trajectory(&repo_path("tests/test_data/local.traj.json")).unwrap();
+    let simple = load_trajectory(&repo_path("local.traj.json")).unwrap();
     assert_eq!(simple.messages.len(), 6);
     assert_eq!(simple.steps.len(), 3);
-    let swebench = load_trajectory(&repo_path("tests/test_data/github_issue.traj.json")).unwrap();
+    let swebench = load_trajectory(&repo_path("github_issue.traj.json")).unwrap();
     assert!(!swebench.messages.is_empty());
     let dir = tempfile::tempdir().unwrap();
     let path = write_json(
@@ -76,4 +76,15 @@ fn malformed_and_empty_trajectories_are_handled() {
     let trajectory = load_trajectory(&empty).unwrap();
     assert!(trajectory.messages.is_empty());
     assert!(trajectory.steps.is_empty());
+}
+
+#[test]
+fn rejects_unrecognized_trajectory_format() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = write_json(&dir, "bad.traj.json", &json!({"foo": 1}));
+    let error = load_trajectory(&path).unwrap_err();
+    assert!(
+        error.to_string().contains("Unrecognized trajectory format"),
+        "{error}"
+    );
 }

@@ -1,0 +1,53 @@
+Warning: Input is not a terminal (fd=0).
+╭───────────────────────────────────────────────────────────────────────────────── Traceback (most recent call last) ──────────────────────────────────────────────────────────────────────────────────╮
+│ [REPO]/src/minisweagent/models/__init__.py:103 in get_model_class                                                                             │
+│                                                                                                                                                                                                      │
+│   100 │   if model_class:                                                                                                                                                                            │
+│   101 │   │   full_path = _MODEL_CLASS_MAPPING.get(model_class, model_class)                                                                                                                         │
+│   102 │   │   try:                                                                                                                                                                                   │
+│ ❱ 103 │   │   │   module_name, class_name = full_path.rsplit(".", 1)                                                                                                                                 │
+│   104 │   │   │   module = importlib.import_module(module_name)                                                                                                                                      │
+│   105 │   │   │   return getattr(module, class_name)                                                                                                                                                 │
+│   106 │   │   except (ValueError, ImportError, AttributeError):                                                                                                                                      │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+ValueError: not enough values to unpack (expected 2, got 1)
+
+During handling of the above exception, another exception occurred:
+
+╭───────────────────────────────────────────────────────────────────────────────── Traceback (most recent call last) ──────────────────────────────────────────────────────────────────────────────────╮
+│ [REPO]/src/minisweagent/run/mini.py:99 in main                                                                                                │
+│                                                                                                                                                                                                      │
+│    96 │   │   run_task = _multiline_prompt()                                                                                                                                                         │
+│    97 │   │   console.print("[bold green]Got that, thanks![/bold green]")                                                                                                                            │
+│    98 │                                                                                                                                                                                              │
+│ ❱  99 │   model = get_model(config=config.get("model", {}))                                                                                                                                          │
+│   100 │   env = get_environment(config.get("environment", {}), default_type="local")                                                                                                                 │
+│   101 │   agent = get_agent(model, env, config.get("agent", {}), default_type="interactive")                                                                                                         │
+│   102 │   agent.run(run_task)                                                                                                                                                                        │
+│                                                                                                                                                                                                      │
+│ [REPO]/src/minisweagent/models/__init__.py:53 in get_model                                                                                    │
+│                                                                                                                                                                                                      │
+│    50 │   config = copy.deepcopy(config)                                                                                                                                                             │
+│    51 │   config["model_name"] = resolved_model_name                                                                                                                                                 │
+│    52 │                                                                                                                                                                                              │
+│ ❱  53 │   model_class = get_model_class(resolved_model_name, config.pop("model_class", ""))                                                                                                          │
+│    54 │                                                                                                                                                                                              │
+│    55 │   if (                                                                                                                                                                                       │
+│    56 │   │   any(s in resolved_model_name.lower() for s in ["anthropic", "sonnet", "opus", "claude"])                                                                                               │
+│                                                                                                                                                                                                      │
+│ [REPO]/src/minisweagent/models/__init__.py:108 in get_model_class                                                                             │
+│                                                                                                                                                                                                      │
+│   105 │   │   │   return getattr(module, class_name)                                                                                                                                                 │
+│   106 │   │   except (ValueError, ImportError, AttributeError):                                                                                                                                      │
+│   107 │   │   │   msg = f"Unknown model class: {model_class} (resolved to {full_path}, available: {_MODEL_CLASS_MAPPING})"                                                                           │
+│ ❱ 108 │   │   │   raise ValueError(msg)                                                                                                                                                              │
+│   109 │                                                                                                                                                                                              │
+│   110 │   # Default to LitellmModel                                                                                                                                                                  │
+│   111 │   from minisweagent.models.litellm_model import LitellmModel                                                                                                                                 │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+ValueError: Unknown model class: bogus (resolved to bogus, available: {'litellm': 'minisweagent.models.litellm_model.LitellmModel', 'litellm_textbased': 
+'minisweagent.models.litellm_textbased_model.LitellmTextbasedModel', 'litellm_response': 'minisweagent.models.litellm_response_model.LitellmResponseModel', 'openrouter': 
+'minisweagent.models.openrouter_model.OpenRouterModel', 'openrouter_textbased': 'minisweagent.models.openrouter_textbased_model.OpenRouterTextbasedModel', 'openrouter_response': 
+'minisweagent.models.openrouter_response_model.OpenRouterResponseModel', 'portkey': 'minisweagent.models.portkey_model.PortkeyModel', 'portkey_response': 
+'minisweagent.models.portkey_response_model.PortkeyResponseAPIModel', 'requesty': 'minisweagent.models.requesty_model.RequestyModel', 'deterministic': 
+'minisweagent.models.test_models.DeterministicModel'})

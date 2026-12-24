@@ -1,4 +1,4 @@
-use mini_swe_agent::trajectory::{
+use minisweagent_rs::trajectory::{
     AGENT_TYPE, DEFAULT_MODEL_TYPE, LOCAL_ENVIRONMENT_TYPE, Message, write_trajectory,
 };
 use serde_json::{Value, json};
@@ -6,14 +6,14 @@ use std::path::PathBuf;
 
 fn repo_path(path: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../")
+        .join("tests/fixtures")
         .join(path)
 }
 
 #[test]
 fn golden_trajectory_round_trips_byte_for_byte() {
     for name in ["local", "github_issue"] {
-        let path = repo_path(&format!("tests/test_data/{name}.traj.json"));
+        let path = repo_path(&format!("{name}.traj.json"));
         let original = std::fs::read_to_string(&path).unwrap();
         let value: Value = serde_json::from_str(&original).unwrap();
         let out = tempfile::NamedTempFile::new().unwrap();

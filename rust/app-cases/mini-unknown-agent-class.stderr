@@ -1,0 +1,47 @@
+Warning: Input is not a terminal (fd=0).
+╭───────────────────────────────────────────────────────────────────────────────── Traceback (most recent call last) ──────────────────────────────────────────────────────────────────────────────────╮
+│ [REPO]/src/minisweagent/agents/__init__.py:17 in get_agent_class                                                                              │
+│                                                                                                                                                                                                      │
+│   14 def get_agent_class(spec: str) -> type[Agent]:                                                                                                                                                  │
+│   15 │   full_path = _AGENT_MAPPING.get(spec, spec)                                                                                                                                                  │
+│   16 │   try:                                                                                                                                                                                        │
+│ ❱ 17 │   │   module_name, class_name = full_path.rsplit(".", 1)                                                                                                                                      │
+│   18 │   │   module = importlib.import_module(module_name)                                                                                                                                           │
+│   19 │   │   return getattr(module, class_name)                                                                                                                                                      │
+│   20 │   except (ValueError, ImportError, AttributeError):                                                                                                                                           │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+ValueError: not enough values to unpack (expected 2, got 1)
+
+During handling of the above exception, another exception occurred:
+
+╭───────────────────────────────────────────────────────────────────────────────── Traceback (most recent call last) ──────────────────────────────────────────────────────────────────────────────────╮
+│ [REPO]/src/minisweagent/run/mini.py:101 in main                                                                                               │
+│                                                                                                                                                                                                      │
+│    98 │                                                                                                                                                                                              │
+│    99 │   model = get_model(config=config.get("model", {}))                                                                                                                                          │
+│   100 │   env = get_environment(config.get("environment", {}), default_type="local")                                                                                                                 │
+│ ❱ 101 │   agent = get_agent(model, env, config.get("agent", {}), default_type="interactive")                                                                                                         │
+│   102 │   agent.run(run_task)                                                                                                                                                                        │
+│   103 │   if (output_path := config.get("agent", {}).get("output_path")):                                                                                                                            │
+│   104 │   │   console.print(f"Saved trajectory to [bold green]'{output_path}'[/bold green]")                                                                                                         │
+│                                                                                                                                                                                                      │
+│ [REPO]/src/minisweagent/agents/__init__.py:27 in get_agent                                                                                    │
+│                                                                                                                                                                                                      │
+│   24                                                                                                                                                                                                 │
+│   25 def get_agent(model: Model, env: Environment, config: dict, *, default_type: str = "") -> Agent:                                                                                                │
+│   26 │   config = copy.deepcopy(config)                                                                                                                                                              │
+│ ❱ 27 │   agent_class = get_agent_class(config.pop("agent_class", default_type))                                                                                                                      │
+│   28 │   return agent_class(model, env, **config)                                                                                                                                                    │
+│   29                                                                                                                                                                                                 │
+│                                                                                                                                                                                                      │
+│ [REPO]/src/minisweagent/agents/__init__.py:22 in get_agent_class                                                                              │
+│                                                                                                                                                                                                      │
+│   19 │   │   return getattr(module, class_name)                                                                                                                                                      │
+│   20 │   except (ValueError, ImportError, AttributeError):                                                                                                                                           │
+│   21 │   │   msg = f"Unknown agent type: {spec} (resolved to {full_path}, available: {_AGENT_MAPPING})"                                                                                              │
+│ ❱ 22 │   │   raise ValueError(msg)                                                                                                                                                                   │
+│   23                                                                                                                                                                                                 │
+│   24                                                                                                                                                                                                 │
+│   25 def get_agent(model: Model, env: Environment, config: dict, *, default_type: str = "") -> Agent:                                                                                                │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+ValueError: Unknown agent type: bogus (resolved to bogus, available: {'default': 'minisweagent.agents.default.DefaultAgent', 'interactive': 'minisweagent.agents.interactive.InteractiveAgent'})

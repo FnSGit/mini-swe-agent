@@ -1,11 +1,13 @@
-use mini_swe_agent::environment::bubblewrap::{BubblewrapEnvironment, BubblewrapEnvironmentConfig};
-use mini_swe_agent::environment::contree::{ContreeConfig, ContreeEnvironment};
-use mini_swe_agent::environment::docker::{DockerEnvironment, DockerEnvironmentConfig};
-use mini_swe_agent::environment::singularity::{
+use minisweagent_rs::environment::bubblewrap::{
+    BubblewrapEnvironment, BubblewrapEnvironmentConfig,
+};
+use minisweagent_rs::environment::contree::{ContreeConfig, ContreeEnvironment};
+use minisweagent_rs::environment::docker::{DockerEnvironment, DockerEnvironmentConfig};
+use minisweagent_rs::environment::singularity::{
     SingularityEnvironment, SingularityEnvironmentConfig,
 };
-use mini_swe_agent::environment::swerex::{SweRexConfig, SweRexEnvironment};
-use mini_swe_agent::environment::{Action, Environment, ExecOptions};
+use minisweagent_rs::environment::swerex::{SweRexConfig, SweRexEnvironment};
+use minisweagent_rs::environment::{Action, Environment, ExecOptions};
 use std::collections::BTreeMap;
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;

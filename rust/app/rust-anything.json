@@ -9,7 +9,27 @@
     "mini-extra",
     "programbench",
     "swebench",
-    "swebench-single"
+    "swebench-single",
+    "all_entrypoints"
   ],
-  "units": []
+  "units": [
+    {
+      "name": "minisweagent",
+      "crate": "minisweagent-rs",
+      "path": "../minisweagent-rs",
+      "commands": [
+        "config",
+        "hello-world",
+        "inspector",
+        "mini",
+        "mini-extra",
+        "programbench",
+        "swebench",
+        "swebench-single",
+        "all_entrypoints"
+      ],
+      "switch": "RUST_ANYTHING_UNIT_MINISWEAGENT"
+    }
+  ],
+  "lifted": true
 }

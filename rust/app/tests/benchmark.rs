@@ -1,15 +1,16 @@
-use mini_swe_agent::benchmark::dataset::{load_instances, load_local_instances};
-use mini_swe_agent::benchmark::programbench::copy_submission_from_docker;
-use mini_swe_agent::benchmark::progress::RunBatchProgressManager;
-use mini_swe_agent::benchmark::swebench::{
+use minisweagent_rs::benchmark::dataset::{load_instances, load_local_instances};
+use minisweagent_rs::benchmark::programbench::copy_submission_from_docker;
+use minisweagent_rs::benchmark::progress::RunBatchProgressManager;
+use minisweagent_rs::benchmark::python_random::PyRandom;
+use minisweagent_rs::benchmark::swebench::{
     dataset_path, filter_existing_instances, filter_instances, get_swebench_docker_image_name,
     prepare_environment_config, remove_from_preds_file, render_startup_command, update_preds_file,
 };
 use serde_json::{Value, json};
 use std::os::unix::fs::PermissionsExt;
 
-#[test]
-fn dataset_mapping_and_local_loading() {
+#[tokio::test]
+async fn dataset_mapping_and_local_loading() {
     assert_eq!(dataset_path("lite"), "princeton-nlp/SWE-Bench_Lite");
     assert_eq!(dataset_path("custom/path"), "custom/path");
     let dir = tempfile::tempdir().unwrap();
@@ -18,7 +19,9 @@ fn dataset_mapping_and_local_loading() {
     let rows = load_local_instances(&jsonl).unwrap();
     assert_eq!(rows.len(), 2);
     assert_eq!(rows[0]["instance_id"], "a");
-    let loaded = load_instances(jsonl.to_str().unwrap(), "test").unwrap();
+    let loaded = load_instances(jsonl.to_str().unwrap(), "test")
+        .await
+        .unwrap();
     assert_eq!(loaded, rows);
 }
 
@@ -154,4 +157,14 @@ async fn programbench_copy_submission_uses_docker_cp() {
     let args = std::fs::read_to_string(dir.path().join("args")).unwrap();
     assert!(args.contains("cp"));
     assert!(args.contains("container-1:/tmp/_submission.tar.gz"));
+}
+
+#[test]
+fn shuffle_matches_python_random_seed_42() {
+    let mut items: Vec<u32> = (0..10).collect();
+    PyRandom::new(42).shuffle(&mut items);
+    assert_eq!(items, vec![7, 3, 2, 8, 5, 6, 9, 4, 0, 1]);
+    let mut five: Vec<u32> = (0..5).collect();
+    PyRandom::new(42).shuffle(&mut five);
+    assert_eq!(five, vec![3, 1, 2, 4, 0]);
 }

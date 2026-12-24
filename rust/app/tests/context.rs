@@ -1,9 +1,9 @@
-use mini_swe_agent::context::{
+use minisweagent_rs::context::{
     ContextConfig, ContextInput, ContextKind, ContextManager, estimate_context_tokens,
     estimate_tokens, find_truncation_start,
 };
-use mini_swe_agent::model::{DeterministicModel, DeterministicModelConfig};
-use mini_swe_agent::trajectory::Message;
+use minisweagent_rs::model::{DeterministicModel, DeterministicModelConfig};
+use minisweagent_rs::trajectory::Message;
 use serde_json::{Map, json};
 
 fn assistant_with_tokens(content: &str, tokens: u64) -> Message {
@@ -18,10 +18,12 @@ fn assistant_with_tokens(content: &str, tokens: u64) -> Message {
 fn model(query_text_output: &str) -> DeterministicModel {
     DeterministicModel::new(DeterministicModelConfig {
         outputs: vec![],
+        model_name: "deterministic".into(),
         cost_per_call: 1.0,
         context_window: 1000,
         query_text_output: query_text_output.into(),
         observation_template: String::new(),
+        multimodal_regex: String::new(),
     })
     .unwrap()
 }

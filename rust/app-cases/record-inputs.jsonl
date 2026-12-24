@@ -1,18 +1,39 @@
-{"name":"mini-help","args":["mini","--help"]}
-{"name":"mini-missing-option-value","args":["mini","--model-class"]}
-{"name":"mini-unknown-option","args":["mini","--definitely-unknown"]}
-{"name":"mini-extra-help","args":["mini-extra","--help"]}
-{"name":"mini-extra-config-help","args":["mini-extra","config","--help"]}
-{"name":"mini-extra-inspect-help","args":["mini-extra","inspect","--help"]}
-{"name":"mini-extra-swebench-help","args":["mini-extra","swebench","--help"]}
-{"name":"mini-extra-swebench-single-help","args":["mini-extra","swebench-single","--help"]}
-{"name":"mini-extra-programbench-help","args":["mini-extra","programbench","--help"]}
-{"name":"hello-world-help","args":["hello-world","--help"]}
-{"name":"config-help","args":["config","--help"]}
-{"name":"inspector-help","args":["inspector","--help"]}
-{"name":"swebench-help","args":["swebench","--help"]}
-{"name":"swebench-single-help","args":["swebench-single","--help"]}
-{"name":"programbench-help","args":["programbench","--help"]}
-{"name":"mini-extra-unknown-subcommand","args":["mini-extra","definitely-unknown"]}
+{"name":"mini-help","args":["mini","--help"],"env":{"MSWEA_CONFIGURED":"true","MSWEA_SILENT_STARTUP":"1","MSWEA_GLOBAL_CONFIG_DIR":"/tmp/mini-swe-agent-record-global"}}
+{"name":"mini-missing-option-value","args":["mini","--model-class"],"env":{"MSWEA_CONFIGURED":"true","MSWEA_SILENT_STARTUP":"1","MSWEA_GLOBAL_CONFIG_DIR":"/tmp/mini-swe-agent-record-global"}}
+{"name":"mini-unknown-option","args":["mini","--definitely-unknown"],"env":{"MSWEA_CONFIGURED":"true","MSWEA_SILENT_STARTUP":"1","MSWEA_GLOBAL_CONFIG_DIR":"/tmp/mini-swe-agent-record-global"}}
+{"name":"mini-extra-help","args":["mini-extra","--help"],"env":{"MSWEA_CONFIGURED":"true","MSWEA_SILENT_STARTUP":"1","MSWEA_GLOBAL_CONFIG_DIR":"/tmp/mini-swe-agent-record-global"}}
+{"name":"mini-extra-config-help","args":["mini-extra","config","--help"],"env":{"MSWEA_CONFIGURED":"true","MSWEA_SILENT_STARTUP":"1","MSWEA_GLOBAL_CONFIG_DIR":"/tmp/mini-swe-agent-record-global"}}
+{"name":"mini-extra-inspect-help","args":["mini-extra","inspect","--help"],"env":{"MSWEA_CONFIGURED":"true","MSWEA_SILENT_STARTUP":"1","MSWEA_GLOBAL_CONFIG_DIR":"/tmp/mini-swe-agent-record-global"}}
+{"name":"mini-extra-swebench-help","args":["mini-extra","swebench","--help"],"env":{"MSWEA_CONFIGURED":"true","MSWEA_SILENT_STARTUP":"1","MSWEA_GLOBAL_CONFIG_DIR":"/tmp/mini-swe-agent-record-global"}}
+{"name":"mini-extra-swebench-single-help","args":["mini-extra","swebench-single","--help"],"env":{"MSWEA_CONFIGURED":"true","MSWEA_SILENT_STARTUP":"1","MSWEA_GLOBAL_CONFIG_DIR":"/tmp/mini-swe-agent-record-global"}}
+{"name":"mini-extra-programbench-help","args":["mini-extra","programbench","--help"],"env":{"MSWEA_CONFIGURED":"true","MSWEA_SILENT_STARTUP":"1","MSWEA_GLOBAL_CONFIG_DIR":"/tmp/mini-swe-agent-record-global"}}
+{"name":"hello-world-help","args":["hello-world","--help"],"env":{"MSWEA_CONFIGURED":"true","MSWEA_SILENT_STARTUP":"1","MSWEA_GLOBAL_CONFIG_DIR":"/tmp/mini-swe-agent-record-global"}}
+{"name":"config-help","args":["config","--help"],"env":{"MSWEA_CONFIGURED":"true","MSWEA_SILENT_STARTUP":"1","MSWEA_GLOBAL_CONFIG_DIR":"/tmp/mini-swe-agent-record-global"}}
+{"name":"inspector-help","args":["inspector","--help"],"env":{"MSWEA_CONFIGURED":"true","MSWEA_SILENT_STARTUP":"1","MSWEA_GLOBAL_CONFIG_DIR":"/tmp/mini-swe-agent-record-global"}}
+{"name":"swebench-help","args":["swebench","--help"],"env":{"MSWEA_CONFIGURED":"true","MSWEA_SILENT_STARTUP":"1","MSWEA_GLOBAL_CONFIG_DIR":"/tmp/mini-swe-agent-record-global"}}
+{"name":"swebench-single-help","args":["swebench-single","--help"],"env":{"MSWEA_CONFIGURED":"true","MSWEA_SILENT_STARTUP":"1","MSWEA_GLOBAL_CONFIG_DIR":"/tmp/mini-swe-agent-record-global"}}
+{"name":"programbench-help","args":["programbench","--help"],"env":{"MSWEA_CONFIGURED":"true","MSWEA_SILENT_STARTUP":"1","MSWEA_GLOBAL_CONFIG_DIR":"/tmp/mini-swe-agent-record-global"}}
+{"name":"mini-extra-unknown-subcommand","args":["mini-extra","definitely-unknown"],"env":{"MSWEA_CONFIGURED":"true","MSWEA_SILENT_STARTUP":"1","MSWEA_GLOBAL_CONFIG_DIR":"/tmp/mini-swe-agent-record-global"}}
 {"name":"deterministic-submit","args":["mini","-c","reference/deterministic.yaml","-t","Say hello","-y","--exit-immediately","-o","/dev/null"],"env":{"MSWEA_CONFIGURED":"true","MSWEA_SILENT_STARTUP":"1","MSWEA_GLOBAL_CONFIG_DIR":"/tmp/mini-swe-agent-record-global"}}
 {"name":"deterministic-config-error","args":["mini","-c","reference/missing-config.yaml","-t","Say hello","-y","-o","/dev/null"],"env":{"MSWEA_CONFIGURED":"true","MSWEA_SILENT_STARTUP":"1","MSWEA_GLOBAL_CONFIG_DIR":"/tmp/mini-swe-agent-record-global"}}
+{"name":"mini-all-flags","args":["mini","--model","deterministic","--model-class","deterministic","--agent-class","interactive","--environment-class","local","--task","Say hello","--yolo","--cost-limit","0","--config","reference/deterministic.yaml","--output","out.traj.json","--exit-immediately"],"env":{"MSWEA_CONFIGURED":"true","MSWEA_SILENT_STARTUP":"1","MSWEA_GLOBAL_CONFIG_DIR":"/tmp/mini-swe-agent-record-global"}}
+{"name":"mini-env-config-path","args":["mini","-t","Say hello","-y","--exit-immediately","-o","/dev/null"],"env":{"MSWEA_CONFIGURED":"true","MSWEA_SILENT_STARTUP":"1","MSWEA_GLOBAL_CONFIG_DIR":"/tmp/mini-swe-agent-record-global","MSWEA_MINI_CONFIG_PATH":"reference/deterministic.yaml"}}
+{"name":"mini-global-limits","args":["mini","-c","reference/deterministic.yaml","-t","Say hello","-y","--exit-immediately","-o","/dev/null"],"env":{"MSWEA_CONFIGURED":"true","MSWEA_GLOBAL_CONFIG_DIR":"/tmp/mini-swe-agent-record-global","MSWEA_GLOBAL_COST_LIMIT":"5","MSWEA_GLOBAL_CALL_LIMIT":"10"}}
+{"name":"config-set","args":["config","set","FOO","bar"],"env":{"MSWEA_CONFIGURED":"true","MSWEA_SILENT_STARTUP":"1","MSWEA_GLOBAL_CONFIG_DIR":"reference/cfg"}}
+{"name":"config-unset","args":["config","unset","A"],"env":{"MSWEA_CONFIGURED":"true","MSWEA_SILENT_STARTUP":"1","MSWEA_GLOBAL_CONFIG_DIR":"reference/cfg"}}
+{"name":"config-edit","args":["config","edit"],"env":{"MSWEA_CONFIGURED":"true","MSWEA_SILENT_STARTUP":"1","MSWEA_GLOBAL_CONFIG_DIR":"reference/cfg","EDITOR":"true"}}
+{"name":"config-setup","args":["config","setup"],"env":{"MSWEA_CONFIGURED":"true","MSWEA_SILENT_STARTUP":"1","MSWEA_GLOBAL_CONFIG_DIR":"reference/setup-cfg","COLUMNS":"200"},"stdin":"mymodel\nMY_KEY\nsecret\n"}
+{"name":"config-no-args","args":["config"],"env":{"MSWEA_CONFIGURED":"true","MSWEA_SILENT_STARTUP":"1","MSWEA_GLOBAL_CONFIG_DIR":"/tmp/mini-swe-agent-record-global"}}
+{"name":"swebench-single-local","args":["swebench-single","--subset","reference/swebench-dataset","--split","train","--instance","0","--model","deterministic","--model-class","deterministic","--agent-class","interactive","--environment-class","local","--yolo","--cost-limit","0","--config","reference/deterministic.yaml","--exit-immediately","--output","out.traj.json"],"env":{"MSWEA_CONFIGURED":"true","MSWEA_SILENT_STARTUP":"1","MSWEA_GLOBAL_CONFIG_DIR":"/tmp/mini-swe-agent-record-global","COLUMNS":"200","HF_DATASETS_DISABLE_PROGRESS_BARS":"1"}}
+{"name":"swebench-batch-local","args":["swebench","--subset","reference/swebench-dataset","--split","train","--slice","0:1","--filter","test__.*","--shuffle","--output","out","--workers","2","--model","deterministic","--model-class","deterministic","--redo-existing","--config","reference/deterministic.yaml","--environment-class","local"],"env":{"MSWEA_CONFIGURED":"true","MSWEA_SILENT_STARTUP":"1","MSWEA_GLOBAL_CONFIG_DIR":"/tmp/mini-swe-agent-record-global","COLUMNS":"200","HF_DATASETS_DISABLE_PROGRESS_BARS":"1"}}
+{"name":"inspector-missing-path","args":["inspector","--reasoning","reference/missing.traj.json"],"env":{"MSWEA_CONFIGURED":"true","MSWEA_SILENT_STARTUP":"1","MSWEA_GLOBAL_CONFIG_DIR":"/tmp/mini-swe-agent-record-global"}}
+{"name":"inspector-empty-dir","args":["inspector","--no-reasoning","reference"],"env":{"MSWEA_CONFIGURED":"true","MSWEA_SILENT_STARTUP":"1","MSWEA_GLOBAL_CONFIG_DIR":"/tmp/mini-swe-agent-record-global"}}
+{"name":"mini-model-name-env","args":["mini","-c","reference/deterministic.yaml","-c","model.model_name=null","-t","Say hello","-y","--exit-immediately","-o","/dev/null"],"env":{"MSWEA_CONFIGURED":"true","MSWEA_SILENT_STARTUP":"1","MSWEA_GLOBAL_CONFIG_DIR":"/tmp/mini-swe-agent-record-global","MSWEA_MODEL_NAME":"deterministic","COLUMNS":"200"}}
+{"name":"mini-config-dir-env","args":["mini","-c","custom.yaml","-t","Say hello","-y","--exit-immediately","-o","/dev/null"],"env":{"MSWEA_CONFIGURED":"true","MSWEA_SILENT_STARTUP":"1","MSWEA_GLOBAL_CONFIG_DIR":"/tmp/mini-swe-agent-record-global","MSWEA_CONFIG_DIR":"reference/config-dir"}}
+{"name":"mini-config-empty-key","args":["mini","-c","agent.=1","-t","hi","-y","-o","/dev/null"],"env":{"MSWEA_CONFIGURED":"true","MSWEA_SILENT_STARTUP":"1","MSWEA_GLOBAL_CONFIG_DIR":"/tmp/mini-swe-agent-record-global","COLUMNS":"200"}}
+{"name":"mini-no-model-error","args":["mini","-c","reference/deterministic.yaml","-c","model.model_name=null","-t","Say hello","-y","--exit-immediately","-o","/dev/null"],"env":{"MSWEA_CONFIGURED":"true","MSWEA_SILENT_STARTUP":"1","MSWEA_GLOBAL_CONFIG_DIR":"/tmp/mini-swe-agent-record-global","COLUMNS":"200"}}
+{"name":"mini-unknown-model-class","args":["mini","-c","reference/deterministic.yaml","--model-class","bogus","-t","Say hello","-y","--exit-immediately","-o","/dev/null"],"env":{"MSWEA_CONFIGURED":"true","MSWEA_SILENT_STARTUP":"1","MSWEA_GLOBAL_CONFIG_DIR":"/tmp/mini-swe-agent-record-global","COLUMNS":"200"}}
+{"name":"mini-unknown-agent-class","args":["mini","-c","reference/deterministic.yaml","--agent-class","bogus","-t","Say hello","-y","--exit-immediately","-o","/dev/null"],"env":{"MSWEA_CONFIGURED":"true","MSWEA_SILENT_STARTUP":"1","MSWEA_GLOBAL_CONFIG_DIR":"/tmp/mini-swe-agent-record-global","COLUMNS":"200"}}
+{"name":"mini-unknown-environment-class","args":["mini","-c","reference/deterministic.yaml","--environment-class","bogus","-t","Say hello","-y","--exit-immediately","-o","/dev/null"],"env":{"MSWEA_CONFIGURED":"true","MSWEA_SILENT_STARTUP":"1","MSWEA_GLOBAL_CONFIG_DIR":"/tmp/mini-swe-agent-record-global","COLUMNS":"200"}}
+{"name":"mini-unknown-context-class","args":["mini","-c","reference/deterministic.yaml","-c","agent.context.context_class=bogus","-t","Say hello","-y","--exit-immediately","-o","/dev/null"],"env":{"MSWEA_CONFIGURED":"true","MSWEA_SILENT_STARTUP":"1","MSWEA_GLOBAL_CONFIG_DIR":"/tmp/mini-swe-agent-record-global","COLUMNS":"200"}}
+{"name":"mini-global-cost-exceeded","args":["mini","-c","reference/deterministic.yaml","-t","Say hello","-y","--exit-immediately","-o","/dev/null"],"env":{"MSWEA_CONFIGURED":"true","MSWEA_GLOBAL_CONFIG_DIR":"/tmp/mini-swe-agent-record-global","MSWEA_GLOBAL_COST_LIMIT":"0.5"}}

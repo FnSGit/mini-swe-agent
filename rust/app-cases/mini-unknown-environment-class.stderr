@@ -1,0 +1,49 @@
+Warning: Input is not a terminal (fd=0).
+╭───────────────────────────────────────────────────────────────────────────────── Traceback (most recent call last) ──────────────────────────────────────────────────────────────────────────────────╮
+│ [REPO]/src/minisweagent/environments/__init__.py:22 in get_environment_class                                                                  │
+│                                                                                                                                                                                                      │
+│   19 def get_environment_class(spec: str) -> type[Environment]:                                                                                                                                      │
+│   20 │   full_path = _ENVIRONMENT_MAPPING.get(spec, spec)                                                                                                                                            │
+│   21 │   try:                                                                                                                                                                                        │
+│ ❱ 22 │   │   module_name, class_name = full_path.rsplit(".", 1)                                                                                                                                      │
+│   23 │   │   module = importlib.import_module(module_name)                                                                                                                                           │
+│   24 │   │   return getattr(module, class_name)                                                                                                                                                      │
+│   25 │   except (ValueError, ImportError, AttributeError):                                                                                                                                           │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+ValueError: not enough values to unpack (expected 2, got 1)
+
+During handling of the above exception, another exception occurred:
+
+╭───────────────────────────────────────────────────────────────────────────────── Traceback (most recent call last) ──────────────────────────────────────────────────────────────────────────────────╮
+│ [REPO]/src/minisweagent/run/mini.py:100 in main                                                                                               │
+│                                                                                                                                                                                                      │
+│    97 │   │   console.print("[bold green]Got that, thanks![/bold green]")                                                                                                                            │
+│    98 │                                                                                                                                                                                              │
+│    99 │   model = get_model(config=config.get("model", {}))                                                                                                                                          │
+│ ❱ 100 │   env = get_environment(config.get("environment", {}), default_type="local")                                                                                                                 │
+│   101 │   agent = get_agent(model, env, config.get("agent", {}), default_type="interactive")                                                                                                         │
+│   102 │   agent.run(run_task)                                                                                                                                                                        │
+│   103 │   if (output_path := config.get("agent", {}).get("output_path")):                                                                                                                            │
+│                                                                                                                                                                                                      │
+│ [REPO]/src/minisweagent/environments/__init__.py:33 in get_environment                                                                        │
+│                                                                                                                                                                                                      │
+│   30 def get_environment(config: dict, *, default_type: str = "") -> Environment:                                                                                                                    │
+│   31 │   config = copy.deepcopy(config)                                                                                                                                                              │
+│   32 │   environment_class = config.pop("environment_class", default_type)                                                                                                                           │
+│ ❱ 33 │   return get_environment_class(environment_class)(**config)                                                                                                                                   │
+│   34                                                                                                                                                                                                 │
+│                                                                                                                                                                                                      │
+│ [REPO]/src/minisweagent/environments/__init__.py:27 in get_environment_class                                                                  │
+│                                                                                                                                                                                                      │
+│   24 │   │   return getattr(module, class_name)                                                                                                                                                      │
+│   25 │   except (ValueError, ImportError, AttributeError):                                                                                                                                           │
+│   26 │   │   msg = f"Unknown environment type: {spec} (resolved to {full_path}, available: {_ENVIRONMENT_MAPPING})"                                                                                  │
+│ ❱ 27 │   │   raise ValueError(msg)                                                                                                                                                                   │
+│   28                                                                                                                                                                                                 │
+│   29                                                                                                                                                                                                 │
+│   30 def get_environment(config: dict, *, default_type: str = "") -> Environment:                                                                                                                    │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+ValueError: Unknown environment type: bogus (resolved to bogus, available: {'docker': 'minisweagent.environments.docker.DockerEnvironment', 'singularity': 
+'minisweagent.environments.singularity.SingularityEnvironment', 'local': 'minisweagent.environments.local.LocalEnvironment', 'swerex_docker': 
+'minisweagent.environments.extra.swerex_docker.SwerexDockerEnvironment', 'swerex_modal': 'minisweagent.environments.extra.swerex_modal.SwerexModalEnvironment', 'bubblewrap': 
+'minisweagent.environments.extra.bubblewrap.BubblewrapEnvironment', 'contree': 'minisweagent.environments.extra.contree.ContreeEnvironment'})

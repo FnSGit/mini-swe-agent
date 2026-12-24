@@ -1,4 +1,4 @@
-use mini_swe_agent::model::{
+use minisweagent_rs::model::{
     CostTracking, Model, ModelKind, SextantModel, SextantModelConfig, SharedModelStats,
     model_kind_from_class, parse_toolcall_actions,
 };
@@ -75,7 +75,7 @@ async fn query_sends_verbatim_model_and_bash_tool_and_parses_actions() {
     let model = model_for(&server, CostTracking::Default).await;
     let message = model
         .query(
-            &[mini_swe_agent::trajectory::Message::new(
+            &[minisweagent_rs::trajectory::Message::new(
                 "user",
                 json!("hi"),
             )],

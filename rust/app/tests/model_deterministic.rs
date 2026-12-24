@@ -1,5 +1,5 @@
-use mini_swe_agent::model::{DeterministicModel, DeterministicModelConfig, Model};
-use mini_swe_agent::trajectory::Message;
+use minisweagent_rs::model::{DeterministicModel, DeterministicModelConfig, Model};
+use minisweagent_rs::trajectory::Message;
 use serde_json::json;
 
 #[tokio::test]
@@ -9,10 +9,12 @@ async fn deterministic_model_returns_outputs_in_order_and_tracks_cost() {
             Message::new("assistant", json!("first")),
             Message::new("assistant", json!("second")),
         ],
+        model_name: "deterministic".into(),
         cost_per_call: 0.25,
         context_window: 42,
         query_text_output: "summary".into(),
         observation_template: "{{ output.returncode }}:{{ output.output }}".into(),
+        multimodal_regex: String::new(),
     })
     .unwrap();
     assert_eq!(model.query(&[], &json!({})).await.unwrap().content, "first");
@@ -29,10 +31,12 @@ async fn deterministic_model_returns_outputs_in_order_and_tracks_cost() {
 async fn deterministic_model_formats_observation_messages() {
     let model = DeterministicModel::new(DeterministicModelConfig {
         outputs: vec![],
+        model_name: "deterministic".into(),
         cost_per_call: 0.0,
         context_window: 100,
         query_text_output: "summary".into(),
         observation_template: "{{ output.returncode }}:{{ output.output }}".into(),
+        multimodal_regex: String::new(),
     })
     .unwrap();
     let action_message =

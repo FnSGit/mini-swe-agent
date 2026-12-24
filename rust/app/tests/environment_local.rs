@@ -1,4 +1,4 @@
-use mini_swe_agent::environment::{
+use minisweagent_rs::environment::{
     Action, Environment, ExecOptions, LocalEnvironment, LocalEnvironmentConfig,
 };
 use std::collections::BTreeMap;

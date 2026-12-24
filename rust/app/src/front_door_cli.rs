@@ -1,6 +1,6 @@
 use std::ffi::OsString;
 
-use clap::{Arg, ArgAction, Command, value_parser};
+use clap::{Arg, Command, value_parser};
 
 /// The command `units::dispatch` gets when argv names no subcommand.
 pub const ROOT: &str = "all_entrypoints";
@@ -13,70 +13,26 @@ fn rest() -> Arg {
         .value_parser(value_parser!(OsString))
 }
 
-/// Routes argv to a command. Anything this parser rejects runs the original, so it never
-/// has to match every way the original accepts its arguments.
+/// Routes argv to a command. Every command takes its arguments as-is so the Rust dispatcher
+/// reproduces the original's parsing and error messages.
 pub fn command() -> Command {
-    Command::new(ROOT)
+    let mut command = Command::new(ROOT)
         .disable_help_flag(true)
         .disable_version_flag(true)
         .disable_help_subcommand(true)
         .args_conflicts_with_subcommands(true)
-        .arg(rest())
-        .subcommand(
-            Command::new("config")
-                .disable_help_flag(true)
-                .arg(Arg::new("help").long("help").action(ArgAction::Count))
-                .arg(rest()),
-        )
-        .subcommand(
-            Command::new("hello-world")
-                .disable_help_flag(true)
-                .arg(Arg::new("help").long("help").action(ArgAction::Count))
-                .arg(rest()),
-        )
-        .subcommand(
-            Command::new("inspector")
-                .disable_help_flag(true)
-                .arg(Arg::new("help").long("help").action(ArgAction::Count))
-                .arg(rest()),
-        )
-        .subcommand(
-            Command::new("mini")
-                .disable_help_flag(true)
-                .arg(
-                    Arg::new("exit-immediately")
-                        .long("exit-immediately")
-                        .action(ArgAction::Count),
-                )
-                .arg(Arg::new("help").long("help").action(ArgAction::Count))
-                .arg(Arg::new("short-c").short('c').action(ArgAction::Count))
-                .arg(Arg::new("short-o").short('o').action(ArgAction::Count))
-                .arg(Arg::new("short-t").short('t').action(ArgAction::Count))
-                .arg(Arg::new("short-y").short('y').action(ArgAction::Count))
-                .arg(rest()),
-        )
-        .subcommand(
-            Command::new("mini-extra")
-                .disable_help_flag(true)
-                .arg(Arg::new("help").long("help").action(ArgAction::Count))
-                .arg(rest()),
-        )
-        .subcommand(
-            Command::new("programbench")
-                .disable_help_flag(true)
-                .arg(Arg::new("help").long("help").action(ArgAction::Count))
-                .arg(rest()),
-        )
-        .subcommand(
-            Command::new("swebench")
-                .disable_help_flag(true)
-                .arg(Arg::new("help").long("help").action(ArgAction::Count))
-                .arg(rest()),
-        )
-        .subcommand(
-            Command::new("swebench-single")
-                .disable_help_flag(true)
-                .arg(Arg::new("help").long("help").action(ArgAction::Count))
-                .arg(rest()),
-        )
+        .arg(rest());
+    for name in [
+        "config",
+        "hello-world",
+        "inspector",
+        "mini",
+        "mini-extra",
+        "programbench",
+        "swebench",
+        "swebench-single",
+    ] {
+        command = command.subcommand(Command::new(name).disable_help_flag(true).arg(rest()));
+    }
+    command
 }

@@ -1,0 +1,7 @@
+bin.name = "all_entrypoints"
+args = ["config", "set", "FOO", "bar"]
+env.add.MSWEA_CONFIGURED = "true"
+env.add.MSWEA_GLOBAL_CONFIG_DIR = "reference/cfg"
+env.add.MSWEA_SILENT_STARTUP = "1"
+status.code = 0
+fs.sandbox = true

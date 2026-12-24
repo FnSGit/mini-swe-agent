@@ -1,0 +1,5 @@
+Usage: python -m minisweagent.run.utilities.inspector [OPTIONS] [path]
+Try 'python -m minisweagent.run.utilities.inspector --help' for help.
+╭─ Error ──────────────────────────────────────────────────────────────────────╮
+│ Invalid value: No trajectory files found in 'reference'                      │
+╰──────────────────────────────────────────────────────────────────────────────╯

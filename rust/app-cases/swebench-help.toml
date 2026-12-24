@@ -1,4 +1,7 @@
 bin.name = "all_entrypoints"
 args = ["swebench", "--help"]
+env.add.MSWEA_CONFIGURED = "true"
+env.add.MSWEA_GLOBAL_CONFIG_DIR = "/tmp/mini-swe-agent-record-global"
+env.add.MSWEA_SILENT_STARTUP = "1"
 status.code = 0
 fs.sandbox = true

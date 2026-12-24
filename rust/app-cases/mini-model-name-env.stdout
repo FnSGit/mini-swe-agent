@@ -1,0 +1,15 @@
+Building agent config from specs: ['reference/deterministic.yaml', 'model.model_name=null']
+
+System:
+You are a helpful assistant.
+
+User:
+Task: Say hello
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+mini-swe-agent (step 1, $1.00):
+Finishing the task.
+
+Exit:
+
+Saved trajectory to '/dev/null'

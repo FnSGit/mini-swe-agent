@@ -1,4 +1,4 @@
-use mini_swe_agent::cli::{MiniArgs, mini_command, parse_mini_args, run_mini};
+use minisweagent_rs::cli::{MiniArgs, mini_command, parse_mini_args, run_mini};
 use serde_json::Value;
 use std::ffi::OsString;
 use std::path::PathBuf;
@@ -98,10 +98,12 @@ async fn non_local_environment_does_not_fall_back_to_local() {
 async fn run_mini_executes_deterministic_config_and_writes_trajectory() {
     let dir = tempfile::tempdir().unwrap();
     let output = dir.path().join("traj.json");
-    let config = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../reference/deterministic.yaml")
-        .display()
-        .to_string();
+    let config = dir.path().join("deterministic.yaml");
+    std::fs::write(
+        &config,
+        "agent:\n  system_template: 'You are a helpful assistant.'\n  instance_template: 'Task: {{task}}'\n  step_limit: 5\n  cost_limit: 10.0\n  mode: yolo\n  confirm_exit: false\n  context:\n    context_class: full\nmodel:\n  model_class: deterministic\n  model_name: deterministic\n  cost_per_call: 1.0\n  context_window: 100000\n  outputs:\n    - role: assistant\n      content: 'Finishing the task.'\n      extra:\n        actions:\n          - command: 'echo COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT'\n        cost: 1.0\nenvironment:\n  cwd: ''\n  env:\n    PAGER: cat\n  timeout: 10\n",
+    )
+    .unwrap();
     run_mini(MiniArgs {
         model_name: None,
         model_class: None,
@@ -110,7 +112,7 @@ async fn run_mini_executes_deterministic_config_and_writes_trajectory() {
         task: Some("Say hello".into()),
         yolo: true,
         cost_limit: None,
-        config_spec: vec![config],
+        config_spec: vec![config.display().to_string()],
         output: Some(output.clone()),
         exit_immediately: true,
     })

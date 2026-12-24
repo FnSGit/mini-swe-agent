@@ -1,0 +1,33 @@
+Warning: Input is not a terminal (fd=0).
+╭───────────────────────────────────────────────────────────────────────────────── Traceback (most recent call last) ──────────────────────────────────────────────────────────────────────────────────╮
+│ [REPO]/src/minisweagent/run/mini.py:72 in main                                                                                                │
+│                                                                                                                                                                                                      │
+│    69 │                                                                                                                                                                                              │
+│    70 │   # Build the config from the command line arguments                                                                                                                                         │
+│    71 │   console.print(f"Building agent config from specs: [bold green]{config_spec}[/bold green]")                                                                                                 │
+│ ❱  72 │   configs = [get_config_from_spec(spec) for spec in config_spec]                                                                                                                             │
+│    73 │   configs.append({                                                                                                                                                                           │
+│    74 │   │   "run": {                                                                                                                                                                               │
+│    75 │   │   │   "task": task or UNSET,                                                                                                                                                             │
+│                                                                                                                                                                                                      │
+│ [REPO]/src/minisweagent/config/__init__.py:59 in get_config_from_spec                                                                         │
+│                                                                                                                                                                                                      │
+│   56 def get_config_from_spec(config_spec: str | Path) -> dict:                                                                                                                                      │
+│   57 │   """Get a config from a config spec."""                                                                                                                                                      │
+│   58 │   if isinstance(config_spec, str) and "=" in config_spec:                                                                                                                                     │
+│ ❱ 59 │   │   return _key_value_spec_to_nested_dict(config_spec)                                                                                                                                      │
+│   60 │   path = get_config_path(config_spec)                                                                                                                                                         │
+│   61 │   return yaml.safe_load(path.read_text(encoding="utf-8"))                                                                                                                                     │
+│   62                                                                                                                                                                                                 │
+│                                                                                                                                                                                                      │
+│ [REPO]/src/minisweagent/config/__init__.py:46 in _key_value_spec_to_nested_dict                                                               │
+│                                                                                                                                                                                                      │
+│   43 │   │   pass                                                                                                                                                                                    │
+│   44 │   keys = key.split(".")                                                                                                                                                                       │
+│   45 │   if any(k == "" for k in keys):                                                                                                                                                              │
+│ ❱ 46 │   │   raise ValueError(f"Invalid config spec {config_spec!r}: empty config key")                                                                                                              │
+│   47 │   result = {}                                                                                                                                                                                 │
+│   48 │   current = result                                                                                                                                                                            │
+│   49 │   for k in keys[:-1]:                                                                                                                                                                         │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+ValueError: Invalid config spec 'agent.=1': empty config key

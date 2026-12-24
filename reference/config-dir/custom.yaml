@@ -1,0 +1,29 @@
+agent:
+  system_template: "You are a helpful assistant."
+  instance_template: "Task: {{task}}"
+  step_limit: 5
+  cost_limit: 10.0
+  wall_time_limit_seconds: 0
+  max_consecutive_format_errors: 3
+  output_path: null
+  mode: yolo
+  confirm_exit: false
+  context:
+    context_class: full
+environment:
+  cwd: ""
+  env:
+    PAGER: cat
+  timeout: 10
+model:
+  model_class: deterministic
+  model_name: deterministic
+  cost_per_call: 1.0
+  context_window: 100000
+  outputs:
+    - role: assistant
+      content: "Finishing the task."
+      extra:
+        actions:
+          - command: "echo COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT"
+        cost: 1.0

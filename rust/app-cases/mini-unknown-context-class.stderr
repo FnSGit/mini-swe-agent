@@ -1,0 +1,75 @@
+Warning: Input is not a terminal (fd=0).
+╭───────────────────────────────────────────────────────────────────────────────── Traceback (most recent call last) ──────────────────────────────────────────────────────────────────────────────────╮
+│ [REPO]/src/minisweagent/context/__init__.py:18 in get_context_class                                                                           │
+│                                                                                                                                                                                                      │
+│   15 def get_context_class(spec: str) -> type[ContextManager]:                                                                                                                                       │
+│   16 │   full_path = _CONTEXT_MAPPING.get(spec, spec)                                                                                                                                                │
+│   17 │   try:                                                                                                                                                                                        │
+│ ❱ 18 │   │   module_name, class_name = full_path.rsplit(".", 1)                                                                                                                                      │
+│   19 │   │   module = importlib.import_module(module_name)                                                                                                                                           │
+│   20 │   │   return getattr(module, class_name)                                                                                                                                                      │
+│   21 │   except (ValueError, ImportError, AttributeError):                                                                                                                                           │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+ValueError: not enough values to unpack (expected 2, got 1)
+
+During handling of the above exception, another exception occurred:
+
+╭───────────────────────────────────────────────────────────────────────────────── Traceback (most recent call last) ──────────────────────────────────────────────────────────────────────────────────╮
+│ [REPO]/src/minisweagent/run/mini.py:101 in main                                                                                               │
+│                                                                                                                                                                                                      │
+│    98 │                                                                                                                                                                                              │
+│    99 │   model = get_model(config=config.get("model", {}))                                                                                                                                          │
+│   100 │   env = get_environment(config.get("environment", {}), default_type="local")                                                                                                                 │
+│ ❱ 101 │   agent = get_agent(model, env, config.get("agent", {}), default_type="interactive")                                                                                                         │
+│   102 │   agent.run(run_task)                                                                                                                                                                        │
+│   103 │   if (output_path := config.get("agent", {}).get("output_path")):                                                                                                                            │
+│   104 │   │   console.print(f"Saved trajectory to [bold green]'{output_path}'[/bold green]")                                                                                                         │
+│                                                                                                                                                                                                      │
+│ [REPO]/src/minisweagent/agents/__init__.py:28 in get_agent                                                                                    │
+│                                                                                                                                                                                                      │
+│   25 def get_agent(model: Model, env: Environment, config: dict, *, default_type: str = "") -> Agent:                                                                                                │
+│   26 │   config = copy.deepcopy(config)                                                                                                                                                              │
+│   27 │   agent_class = get_agent_class(config.pop("agent_class", default_type))                                                                                                                      │
+│ ❱ 28 │   return agent_class(model, env, **config)                                                                                                                                                    │
+│   29                                                                                                                                                                                                 │
+│                                                                                                                                                                                                      │
+│ [REPO]/src/minisweagent/agents/interactive.py:37 in __init__                                                                                  │
+│                                                                                                                                                                                                      │
+│    34 │   _MODE_COMMANDS_MAPPING = {"/u": "human", "/c": "confirm", "/y": "yolo"}                                                                                                                    │
+│    35 │                                                                                                                                                                                              │
+│    36 │   def __init__(self, *args, config_class=InteractiveAgentConfig, **kwargs):                                                                                                                  │
+│ ❱  37 │   │   super().__init__(*args, config_class=config_class, **kwargs)                                                                                                                           │
+│    38 │   │   self.cost_last_confirmed = 0.0                                                                                                                                                         │
+│    39 │                                                                                                                                                                                              │
+│    40 │   def _interrupt(self, content: str, *, itype: str = "UserInterruption") -> NoReturn:                                                                                                        │
+│                                                                                                                                                                                                      │
+│ [REPO]/src/minisweagent/agents/default.py:54 in __init__                                                                                      │
+│                                                                                                                                                                                                      │
+│    51 │   │   self.n_calls = 0                                                                                                                                                                       │
+│    52 │   │   self.n_consecutive_format_errors = 0                                                                                                                                                   │
+│    53 │   │   self._start_time = time.time()                                                                                                                                                         │
+│ ❱  54 │   │   self.context = get_context_manager(self.config.context)                                                                                                                                │
+│    55 │                                                                                                                                                                                              │
+│    56 │   def get_template_vars(self, **kwargs) -> dict:                                                                                                                                             │
+│    57 │   │   return recursive_merge(                                                                                                                                                                │
+│                                                                                                                                                                                                      │
+│ [REPO]/src/minisweagent/context/__init__.py:28 in get_context_manager                                                                         │
+│                                                                                                                                                                                                      │
+│   25                                                                                                                                                                                                 │
+│   26 def get_context_manager(config: dict) -> ContextManager:                                                                                                                                        │
+│   27 │   config = copy.deepcopy(config)                                                                                                                                                              │
+│ ❱ 28 │   return get_context_class(config.pop("context_class", "compact"))(**config)                                                                                                                  │
+│   29                                                                                                                                                                                                 │
+│                                                                                                                                                                                                      │
+│ [REPO]/src/minisweagent/context/__init__.py:23 in get_context_class                                                                           │
+│                                                                                                                                                                                                      │
+│   20 │   │   return getattr(module, class_name)                                                                                                                                                      │
+│   21 │   except (ValueError, ImportError, AttributeError):                                                                                                                                           │
+│   22 │   │   msg = f"Unknown context type: {spec} (resolved to {full_path}, available: {_CONTEXT_MAPPING})"                                                                                          │
+│ ❱ 23 │   │   raise ValueError(msg)                                                                                                                                                                   │
+│   24                                                                                                                                                                                                 │
+│   25                                                                                                                                                                                                 │
+│   26 def get_context_manager(config: dict) -> ContextManager:                                                                                                                                        │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+ValueError: Unknown context type: bogus (resolved to bogus, available: {'full': 'minisweagent.context.full.FullContext', 'truncate': 'minisweagent.context.truncate.TruncateContext', 'compact': 
+'minisweagent.context.compact.CompactContext'})

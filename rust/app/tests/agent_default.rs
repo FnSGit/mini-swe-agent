@@ -1,9 +1,9 @@
 use async_trait::async_trait;
-use mini_swe_agent::agent::{AgentConfig, DefaultAgent};
-use mini_swe_agent::context::ContextConfig;
-use mini_swe_agent::environment::{LocalEnvironment, LocalEnvironmentConfig};
-use mini_swe_agent::model::{DeterministicModel, DeterministicModelConfig, FormatError, Model};
-use mini_swe_agent::trajectory::Message;
+use minisweagent_rs::agent::{AgentConfig, DefaultAgent};
+use minisweagent_rs::context::ContextConfig;
+use minisweagent_rs::environment::{LocalEnvironment, LocalEnvironmentConfig};
+use minisweagent_rs::model::{DeterministicModel, DeterministicModelConfig, FormatError, Model};
+use minisweagent_rs::trajectory::Message;
 use serde_json::{Map, Value, json};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -33,16 +33,19 @@ fn config(output_path: Option<PathBuf>) -> AgentConfig {
         max_consecutive_format_errors: 3,
         output_path,
         context: ContextConfig::default(),
+        ..AgentConfig::default()
     }
 }
 
 fn model(outputs: Vec<Message>) -> DeterministicModel {
     DeterministicModel::new(DeterministicModelConfig {
         outputs,
+        model_name: "deterministic".into(),
         cost_per_call: 1.0,
         context_window: 100000,
         query_text_output: "summary".into(),
         observation_template: "{{ output.returncode }}:{{ output.output }}".into(),
+        multimodal_regex: String::new(),
     })
     .unwrap()
 }

@@ -1,0 +1,2 @@
+{"instance_id":"test__repo-1","problem_statement":"Say hello","image_name":"custom/image:tag"}
+{"instance_id":"test__repo-2","problem_statement":"Say bye","image_name":"custom/image:tag"}

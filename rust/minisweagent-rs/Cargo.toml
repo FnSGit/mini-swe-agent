@@ -1,0 +1,31 @@
+[package]
+name = "minisweagent-rs"
+version = "3.1.0"
+edition = "2024"
+rust-version = "1.97"
+publish = false
+description = "Core library for the Rust mini-SWE-agent port"
+
+[lib]
+name = "minisweagent_rs"
+path = "src/lib.rs"
+
+[dependencies]
+anyhow = "1"
+async-trait = "0.1"
+base64 = "0.22"
+clap = "4"
+crossterm = "0.27"
+libc = "0.2"
+minijinja = "2"
+parquet = { version = "60", default-features = false, features = ["snap", "brotli", "flate2-zlib-rs", "lz4", "lz4_flex", "zstd"] }
+ratatui = "0.26"
+regex = "1"
+reqwest = { version = "0.13", default-features = false, features = ["blocking", "json", "rustls"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+serde_yaml_ng = "0.10"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"] }
+url = "2"
+uuid = { version = "1", features = ["v4"] }
+wait-timeout = "0.2"

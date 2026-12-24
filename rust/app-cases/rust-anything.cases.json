@@ -4,8 +4,28 @@
     "runtime": "python3 Python 3.14.4"
   },
   "cases": {
+    "config-edit": {
+      "digest": "9a89375dbe1f8b4a04665af39664b7fd26c32a03a8b57ec4b270534c6ea25b01",
+      "wild": []
+    },
     "config-help": {
-      "digest": "2acfc3478ab7e3f5e2dd374be49829aa3e46314454a9d8bc748b3abbec1ee8f1",
+      "digest": "dad538cf73406948f461b8bf81e378754cb22a2c3ef06b0f23e73fefdd63c9ec",
+      "wild": []
+    },
+    "config-no-args": {
+      "digest": "095e52cc23e7b352a62e89029f7756bc85b63e7479db4e019b3788b133a373c4",
+      "wild": []
+    },
+    "config-set": {
+      "digest": "340530c69969a1c18f0c2a420dbd5ccb801d3369e686c24d2ceeaac389b4be30",
+      "wild": []
+    },
+    "config-setup": {
+      "digest": "5b2ba6c11af944d7705422f1e87b399e1375263d29296018fcaa9f05498a058e",
+      "wild": []
+    },
+    "config-unset": {
+      "digest": "1d4e436c8c3bfc1c4592cf5c6623f4b613c4d1dd9b7dc317e260de399319a18b",
       "wild": []
     },
     "deterministic-config-error": {
@@ -17,63 +37,127 @@
       "wild": []
     },
     "hello-world-help": {
-      "digest": "711b080c023b386b7707c36d72ae2a06136f18f456028da9f9779cd4dbe6fae0",
+      "digest": "58257f6b4325998c60bfd9d1bd355a47078216e5f279e1a5173970fec59640be",
+      "wild": []
+    },
+    "inspector-empty-dir": {
+      "digest": "5883619fd7fc64d51b34f41afa45d3f3bc6fce98e961c06938e9fbebda9fb95b",
       "wild": []
     },
     "inspector-help": {
-      "digest": "047d6b124df1ad637f8072fb462296a9ded60852a904a1e4fc0d4bbcdbe91a46",
+      "digest": "01f36c099948e08476b87f158783dfd29c9cdae8eb7db71f3e3781a026025006",
+      "wild": []
+    },
+    "inspector-missing-path": {
+      "digest": "195c4b116d40c0d02ee99b47c76a6364b10d0689ea4b8e58e3c6559b9f6f5581",
+      "wild": []
+    },
+    "mini-all-flags": {
+      "digest": "1183f006fc5d384550a9a2ebd59213719aed806d988380a0588b090973535146",
+      "wild": []
+    },
+    "mini-config-dir-env": {
+      "digest": "48218045b92803c9e523a3a30804472e9215e6282a9d976c52aba7efd6178473",
+      "wild": []
+    },
+    "mini-config-empty-key": {
+      "digest": "2533d5598e3b2cd30c5e89c57fff5c6196444ae5af20327dcef4b7c9ba3e060a",
+      "wild": []
+    },
+    "mini-env-config-path": {
+      "digest": "3d99aca2842bdb2dab3442ff66bfc3ce4358174e1dd6c57f5bf87ab52e3ebc1f",
       "wild": []
     },
     "mini-extra-config-help": {
-      "digest": "12cf7b7738e58a253b4801a698ba8ecd526d9bf25f3b5cf355dee12d08016ec3",
+      "digest": "4494008233814d08eeeddb0fc57a7f4e1839c2c65fb5a514feb7ed4e8a547b18",
       "wild": []
     },
     "mini-extra-help": {
-      "digest": "29b16a97b81a6380809a7adfff9c139bb28fef0f2781597417f7c2a6f223f30f",
+      "digest": "92e83bc7d69436b2d3c8c88074c0fc64a191dd0437a232afaad07001831a19f9",
       "wild": []
     },
     "mini-extra-inspect-help": {
-      "digest": "979528e34bb1ec6a373ec87d15f0d6e86ebdf739590ce2652c9a74c3f50a1b5e",
+      "digest": "08fcdfba11cce85d0b35e150a2709ac9fa71c53b83b8a74aa63c23772f0c8f03",
       "wild": []
     },
     "mini-extra-programbench-help": {
-      "digest": "9674c6079d9d0c9ea832c964e79b8b5412f4bb8dcfc91bed2cee6d36e499d0ac",
+      "digest": "59a2e7fe7e2172fc3c0e30c0aac4467d1719c55e926ce3add6c908aa815dda90",
       "wild": []
     },
     "mini-extra-swebench-help": {
-      "digest": "ba00cec64d5a97644f1cbf4fa7d3b71d38f3e97a7cd0a3d989d20589095b187c",
+      "digest": "3c8dfb562bad5a4ad659eb08aa2bfaa1e1dffd72496bdfb7322adfe276285be5",
       "wild": []
     },
     "mini-extra-swebench-single-help": {
-      "digest": "473bf89a8ae324b89f1d7f07e6fca3f2993a32bf3b3589b5f5f37ea87ef4d852",
+      "digest": "1ff361bf7233818c45423d433f9fc334ada5e24a4285bd43cfa8f062d61d7b12",
       "wild": []
     },
     "mini-extra-unknown-subcommand": {
-      "digest": "2738975853dd2cf4022f5ffd6199d4ab2e5a74aac852e1c59ea35bffe51062c0",
+      "digest": "45de50b4a2113ef30f51050f81126a719684049e364649116080f4d66794d25b",
+      "wild": []
+    },
+    "mini-global-cost-exceeded": {
+      "digest": "74f3ce75b933beb95fbfc5dc5db7992099a52cbb750da1deeec5f0499685979d",
+      "wild": []
+    },
+    "mini-global-limits": {
+      "digest": "c1f89c1ec58f1ebe6c73037745d49589e1e37556fadebe1e069543d3543923f0",
       "wild": []
     },
     "mini-help": {
-      "digest": "3da6907e80519200d265f5ec302ccf1524fabcce7ccf2580f6ee30793cee31b1",
+      "digest": "12343c955b09b795c933a11d0a866f52a35b8588e5856bad7e7cae069abb688f",
       "wild": []
     },
     "mini-missing-option-value": {
-      "digest": "321e73a0c83c92b5e4156e77004060fb66cffd411666df37f69eda8dc50b4ab2",
+      "digest": "0b1458d08bf44be6a7eaa6deb7265bb610bb79aacbfa8469abd474b55669cdd8",
+      "wild": []
+    },
+    "mini-model-name-env": {
+      "digest": "27c8247d5adca64552e413395485c39fac93b0c5281fd5910c52a59e19902744",
+      "wild": []
+    },
+    "mini-no-model-error": {
+      "digest": "c0bd8d6b4a6d0462c56f53fe98085048dd0c7bbff333552ddde14c9e738c93e1",
+      "wild": []
+    },
+    "mini-unknown-agent-class": {
+      "digest": "ed0536e0027e0ec7c8f6de74d06454cd7013cfb06484271135dd81e8e7899c5b",
+      "wild": []
+    },
+    "mini-unknown-context-class": {
+      "digest": "1d8843a47110868054c6f6869cc62d5b8d580364b82ab2d39488daac8c7a2ddf",
+      "wild": []
+    },
+    "mini-unknown-environment-class": {
+      "digest": "feb6312db2dddbb508002e119bbbf3a5d0f98fdf030bd5307431404e2faf870d",
+      "wild": []
+    },
+    "mini-unknown-model-class": {
+      "digest": "6ef7b6e034793eb9d7830afbb0a5761446870be3fedd3098ac7e43633c1ee04f",
       "wild": []
     },
     "mini-unknown-option": {
-      "digest": "82e52e98131dc5bea9aacb2b3301c57fa795b63afcd080de02ead8dd2bf81799",
+      "digest": "3a4c21f1a2630beec62bdaca5d0bf095e69930abcdb866c9b5ed537f4b94b6e0",
       "wild": []
     },
     "programbench-help": {
-      "digest": "b438c48b1e1e3feecd9ab64da918c4775c8c5d1f4350251444ab51c0881cbf31",
+      "digest": "fca21a8d0cc8c23f4c9835cc5e9c970e89e507d84ea2e31a95d9fd56093bf161",
+      "wild": []
+    },
+    "swebench-batch-local": {
+      "digest": "df2b97bdefb82f69876a77f7975ca9c5e458844e89781112154ee103f3dd0db0",
       "wild": []
     },
     "swebench-help": {
-      "digest": "49b71c56958c2f3af6c33069fb38540db014c82962716cc24002fa22da3c280b",
+      "digest": "d37e3c1511833b26a023a0dfa9729d7495b414e17947d2bec24f7d0ea538e13b",
       "wild": []
     },
     "swebench-single-help": {
-      "digest": "67791d01856039da66a7726c1a121eda41d3e7f7088bcd421fd2b84ec0037f4d",
+      "digest": "3cb2f79b05b984e5fd72ff75e31ed994961493caa09fd4636f36ef2c889bf18e",
+      "wild": []
+    },
+    "swebench-single-local": {
+      "digest": "ba6aea05dbb3a64d7ae446046c2129da5ca09f5204b0fecd8c687537367a537a",
       "wild": []
     }
   }

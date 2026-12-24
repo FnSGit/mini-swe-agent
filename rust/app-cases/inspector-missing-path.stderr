@@ -1,0 +1,5 @@
+Usage: python -m minisweagent.run.utilities.inspector [OPTIONS] [path]
+Try 'python -m minisweagent.run.utilities.inspector --help' for help.
+╭─ Error ──────────────────────────────────────────────────────────────────────╮
+│ Invalid value: Error: Path 'reference/missing.traj.json' does not exist      │
+╰──────────────────────────────────────────────────────────────────────────────╯

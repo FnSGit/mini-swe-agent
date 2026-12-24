@@ -1,4 +1,4 @@
-use mini_swe_agent::config::{get_config_from_spec, recursive_merge, unset};
+use minisweagent_rs::config::{get_config_from_spec, recursive_merge, unset};
 use serde_json::json;
 use std::io::Write;
 

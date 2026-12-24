@@ -1,0 +1,33 @@
+Warning: Input is not a terminal (fd=0).
+╭───────────────────────────────────────────────────────────────────────────────── Traceback (most recent call last) ──────────────────────────────────────────────────────────────────────────────────╮
+│ [REPO]/src/minisweagent/run/mini.py:99 in main                                                                                                │
+│                                                                                                                                                                                                      │
+│    96 │   │   run_task = _multiline_prompt()                                                                                                                                                         │
+│    97 │   │   console.print("[bold green]Got that, thanks![/bold green]")                                                                                                                            │
+│    98 │                                                                                                                                                                                              │
+│ ❱  99 │   model = get_model(config=config.get("model", {}))                                                                                                                                          │
+│   100 │   env = get_environment(config.get("environment", {}), default_type="local")                                                                                                                 │
+│   101 │   agent = get_agent(model, env, config.get("agent", {}), default_type="interactive")                                                                                                         │
+│   102 │   agent.run(run_task)                                                                                                                                                                        │
+│                                                                                                                                                                                                      │
+│ [REPO]/src/minisweagent/models/__init__.py:47 in get_model                                                                                    │
+│                                                                                                                                                                                                      │
+│    44                                                                                                                                                                                                │
+│    45 def get_model(input_model_name: str | None = None, config: dict | None = None) -> Model:                                                                                                       │
+│    46 │   """Get an initialized model object from any kind of user input or settings."""                                                                                                             │
+│ ❱  47 │   resolved_model_name = get_model_name(input_model_name, config)                                                                                                                             │
+│    48 │   if config is None:                                                                                                                                                                         │
+│    49 │   │   config = {}                                                                                                                                                                            │
+│    50 │   config = copy.deepcopy(config)                                                                                                                                                             │
+│                                                                                                                                                                                                      │
+│ [REPO]/src/minisweagent/models/__init__.py:75 in get_model_name                                                                               │
+│                                                                                                                                                                                                      │
+│    72 │   │   return from_config                                                                                                                                                                     │
+│    73 │   if from_env := os.getenv("MSWEA_MODEL_NAME"):                                                                                                                                              │
+│    74 │   │   return from_env                                                                                                                                                                        │
+│ ❱  75 │   raise ValueError("No default model set. Please run `mini-extra config setup` to set one.")                                                                                                 │
+│    76                                                                                                                                                                                                │
+│    77                                                                                                                                                                                                │
+│    78 _MODEL_CLASS_MAPPING = {                                                                                                                                                                       │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+ValueError: No default model set. Please run `mini-extra config setup` to set one.

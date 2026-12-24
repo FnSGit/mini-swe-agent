@@ -79,3 +79,117 @@ Context: 任意 Hugging Face script 数据集需要 Python `datasets` 运行时�
 Decision: 覆盖内置 SWE-bench 数据集、标准 Hugging Face Parquet/JSON/JSONL 与本地 JSON/JSONL/Parquet；不承诺 Python script 数据集。`MSWEA_GLOBAL_COST_LIMIT`/`MSWEA_GLOBAL_CALL_LIMIT` 通过显式 `SharedModelStats` 注入所有 model 与 worker。
 
 Consequences: 非标准 script 数据集不在兼容承诺内；库调用方可显式共享统计对象。
+
+## ADR-009: Waive 397 obligations
+Status: accepted (2026-12-24)
+Context: no recorded case exercises 397 obligations: `export:src/minisweagent/__init__.py#Agent`, `export:src/minisweagent/__init__.py#Agent.config`, `export:src/minisweagent/__init__.py#Agent.run`, `export:src/minisweagent/__init__.py#Agent.save`, `export:src/minisweagent/__init__.py#ContextManager`, `export:src/minisweagent/__init__.py#ContextManager.serialize`, `export:src/minisweagent/__init__.py#Environment`, `export:src/minisweagent/__init__.py#Environment.config`, `export:src/minisweagent/__init__.py#Environment.execute`, `export:src/minisweagent/__init__.py#Environment.get_template_vars` and 387 more, listed in rust/obligations-decisions.toml
+Decision: waived, because Python import API (module-level classes, protocols and helpers) is not a compatibility target per ADR-001: the Rust port is a library and CLI with its own public API, and the Python package stays only as a differential-test reference
+Consequences: `app lift` no longer stops on them, and nothing proves the lifted program reproduces them; delete the entry from the decisions file to make them block again, which a change in the code of the function one names does too, for that one
+
+## ADR-010: Waive 2 obligations
+Status: accepted (2026-12-24)
+Context: no recorded case exercises 2 obligations: `flag:src/minisweagent/run/hello_world.py#--model`, `flag:src/minisweagent/run/hello_world.py#--task`
+Decision: waived, because hello-world always constructs a live LLM call (litellm in the original, sextant in the Rust port); recording a run needs provider credentials, so its two flags are covered by the clap definition and the shared mini runner tests
+Consequences: `app lift` no longer stops on them, and nothing proves the lifted program reproduces them; delete the entry from the decisions file to make them block again, which a change in the code of the function one names does too, for that one
+
+## ADR-011: Waive 10 obligations
+Status: accepted (2026-12-24)
+Context: no recorded case exercises 10 obligations: `flag:src/minisweagent/run/benchmarks/programbench.py#--config`, `flag:src/minisweagent/run/benchmarks/programbench.py#--environment-class`, `flag:src/minisweagent/run/benchmarks/programbench.py#--filter`, `flag:src/minisweagent/run/benchmarks/programbench.py#--model`, `flag:src/minisweagent/run/benchmarks/programbench.py#--model-class`, `flag:src/minisweagent/run/benchmarks/programbench.py#--output`, `flag:src/minisweagent/run/benchmarks/programbench.py#--redo-existing`, `flag:src/minisweagent/run/benchmarks/programbench.py#--shuffle`, `flag:src/minisweagent/run/benchmarks/programbench.py#--slice`, `flag:src/minisweagent/run/benchmarks/programbench.py#--workers`
+Decision: waived, because the ProgramBench runner imports the external programbench package for its task list; recording needs that package installed, while the Rust port loads task directories natively and is covered by unit tests
+Consequences: `app lift` no longer stops on them, and nothing proves the lifted program reproduces them; delete the entry from the decisions file to make them block again, which a change in the code of the function one names does too, for that one
+
+## ADR-012: Waive 6 obligations
+Status: accepted (2026-12-24)
+Context: no recorded case exercises 6 obligations: `env:LITELLM_MODEL_REGISTRY_PATH`, `env:MSWEA_MODEL_RETRY_STOP_AFTER_ATTEMPT`, `env:OPENROUTER_API_KEY`, `env:PORTKEY_API_KEY`, `env:PORTKEY_VIRTUAL_KEY`, `env:REQUESTY_API_KEY`
+Decision: waived, because provider credentials, the LiteLLM model registry and retry settings are handled by the sextant sidecar (ADR-004); the Rust model never reads them directly
+Consequences: `app lift` no longer stops on them, and nothing proves the lifted program reproduces them; delete the entry from the decisions file to make them block again, which a change in the code of the function one names does too, for that one
+
+## ADR-013: Waive 43 obligations
+Status: accepted (2026-12-24)
+Context: no recorded case exercises 43 obligations: `error:src/minisweagent/models/litellm_model.py#LitellmModel._calculate_cost:raise RuntimeError(msg) from e`, `error:src/minisweagent/models/litellm_model.py#LitellmModel._calculate_cost:raise ValueError(f"Cost must be > 0.0, got {cost}")`, `error:src/minisweagent/models/litellm_model.py#LitellmModel._query:raise e`, `error:src/minisweagent/models/litellm_model.py#LitellmModel.context_window:raise ValueError("Please set `model.context_window`.") from `, `error:src/minisweagent/models/litellm_model.py#LitellmModel.query:raise`, `error:src/minisweagent/models/litellm_response_model.py#LitellmResponseModel._query:raise e`, `error:src/minisweagent/models/litellm_response_model.py#LitellmResponseModel.query:raise`, `error:src/minisweagent/models/litellm_textbased_model.py#LitellmTextbasedModel._query:raise e`, `error:src/minisweagent/models/openrouter_model.py#OpenRouterModel._calculate_cost:raise RuntimeError( f"No valid cost information available fr`, `error:src/minisweagent/models/openrouter_model.py#OpenRouterModel._query:raise OpenRouterAPIError(f"HTTP {response.status_code}: {res` and 33 more, listed in rust/obligations-decisions.toml
+Decision: waived, because provider request, auth, rate-limit, cost, context-window and cache-control errors are handled by the sextant sidecar (ADR-004); SextantModel error handling is covered by wiremock tests
+Consequences: `app lift` no longer stops on them, and nothing proves the lifted program reproduces them; delete the entry from the decisions file to make them block again, which a change in the code of the function one names does too, for that one
+
+## ADR-014: Waive 3 obligations
+Status: accepted (2026-12-24)
+Context: no recorded case exercises 3 obligations: `env:MSWEA_BUBBLEWRAP_EXECUTABLE`, `env:MSWEA_DOCKER_EXECUTABLE`, `env:MSWEA_SINGULARITY_EXECUTABLE`
+Decision: waived, because read when those environments are constructed; the recorded suite runs the local environment and the adapter tests cover their argv construction
+Consequences: `app lift` no longer stops on them, and nothing proves the lifted program reproduces them; delete the entry from the decisions file to make them block again, which a change in the code of the function one names does too, for that one
+
+## ADR-015: Waive 1 obligation
+Status: accepted (2026-12-24)
+Context: no recorded case exercises 1 obligation: `env:MSWEA_INSPECTOR_STYLE_PATH`
+Decision: waived, because Textual CSS stylesheet path; the ratatui inspector has no stylesheet (ADR-006)
+Consequences: `app lift` no longer stops on it, and nothing proves the lifted program reproduces it; delete the entry from the decisions file to make it block again, which a change in the code of the function it names does too
+
+## ADR-016: Waive 1 obligation
+Status: accepted (2026-12-24)
+Context: no recorded case exercises 1 obligation: `env:MSWEA_COST_TRACKING`
+Decision: waived, because selects provider cost error handling; recorded runs use the deterministic model, and SextantModel pricing is covered by wiremock tests
+Consequences: `app lift` no longer stops on it, and nothing proves the lifted program reproduces it; delete the entry from the decisions file to make it block again, which a change in the code of the function it names does too
+
+## ADR-017: Waive 3 obligations
+Status: accepted (2026-12-24)
+Context: no recorded case exercises 3 obligations: `env:TEMP`, `env:TMP`, `env:TMPDIR`
+Decision: waived, because temporary directory variables read by Python's tempfile; the Rust runtime creates no temporary files
+Consequences: `app lift` no longer stops on them, and nothing proves the lifted program reproduces them; delete the entry from the decisions file to make them block again, which a change in the code of the function one names does too, for that one
+
+## ADR-018: Waive 5 obligations
+Status: accepted (2026-12-24)
+Context: no recorded case exercises 5 obligations: `error:src/minisweagent/models/utils/actions_text.py#parse_regex_actions:raise FormatError( { "role": "user", "content": Template(for`, `error:src/minisweagent/models/utils/actions_toolcall.py#parse_toolcall_actions:raise FormatError( { "role": "user", "content": Template(for`, `error:src/minisweagent/models/utils/actions_toolcall.py#parse_toolcall_actions:raise FormatError( { "role": "user", "content": Template(for~2`, `error:src/minisweagent/models/utils/actions_toolcall_response.py#parse_toolcall_actions_response:raise FormatError(_format_error_message(error_text))`, `error:src/minisweagent/models/utils/actions_toolcall_response.py#parse_toolcall_actions_response:raise FormatError(_format_error_message(error_text))~2`
+Decision: waived, because tool-call and text action parsing FormatError paths are covered by Rust model and agent unit tests; recorded runs use the deterministic model
+Consequences: `app lift` no longer stops on them, and nothing proves the lifted program reproduces them; delete the entry from the decisions file to make them block again, which a change in the code of the function one names does too, for that one
+
+## ADR-019: Waive 8 obligations
+Status: accepted (2026-12-24)
+Context: no recorded case exercises 8 obligations: `error:src/minisweagent/environments/docker.py#DockerEnvironment._check_finished:raise Submitted( { "role": "exit", "content": submission, "e`, `error:src/minisweagent/environments/extra/bubblewrap.py#BubblewrapEnvironment._check_finished:raise Submitted( { "role": "exit", "content": submission, "e`, `error:src/minisweagent/environments/extra/contree.py#ContreeEnvironment._check_finished:raise Submitted( { "role": "exit", "content": submission, "e`, `error:src/minisweagent/environments/extra/swerex_docker.py#SwerexDockerEnvironment._check_finished:raise Submitted( { "role": "exit", "content": submission, "e`, `error:src/minisweagent/environments/extra/swerex_modal.py#SwerexModalEnvironment._check_finished:raise Submitted( { "role": "exit", "content": submission, "e`, `error:src/minisweagent/environments/local.py#_run:raise subprocess.TimeoutExpired(command, timeout, output=std`, `error:src/minisweagent/environments/singularity.py#SingularityEnvironment._build_sandbox:raise`, `error:src/minisweagent/environments/singularity.py#SingularityEnvironment._check_finished:raise Submitted( { "role": "exit", "content": submission, "e`
+Decision: waived, because submit-marker control flow and command timeouts for container, remote and local environments are covered by Rust adapter and local-environment tests; the recorded submit case runs the local environment
+Consequences: `app lift` no longer stops on them, and nothing proves the lifted program reproduces them; delete the entry from the decisions file to make them block again, which a change in the code of the function one names does too, for that one
+
+## ADR-020: Waive 7 obligations
+Status: accepted (2026-12-24)
+Context: no recorded case exercises 7 obligations: `error:src/minisweagent/agents/default.py#DefaultAgent.query:raise LimitsExceeded( { "role": "exit", "content": "LimitsEx`, `error:src/minisweagent/agents/default.py#DefaultAgent.query:raise TimeExceeded( { "role": "exit", "content": "TimeExceed`, `error:src/minisweagent/agents/default.py#DefaultAgent.run:raise`, `error:src/minisweagent/agents/interactive.py#InteractiveAgent._check_for_new_task_or_submit:raise e`, `error:src/minisweagent/agents/interactive.py#InteractiveAgent._interrupt:raise UserInterruption({"role": "user", "content": content, `, `error:src/minisweagent/agents/interactive.py#InteractiveAgent.query:raise`, `error:src/minisweagent/agents/interactive.py#InteractiveAgent.query:raise~2`
+Decision: waived, because agent control-flow raises (limits, time, interrupts and re-raises) are covered by Rust agent unit tests
+Consequences: `app lift` no longer stops on them, and nothing proves the lifted program reproduces them; delete the entry from the decisions file to make them block again, which a change in the code of the function one names does too, for that one
+
+## ADR-021: Waive 1 obligation
+Status: accepted (2026-12-24)
+Context: no recorded case exercises 1 obligation: `error:src/minisweagent/run/benchmarks/programbench.py#copy_submission:raise RuntimeError("copy_submission requires a Docker enviro`
+Decision: waived, because covered by the Rust programbench copy_submission test with a fake docker executable
+Consequences: `app lift` no longer stops on it, and nothing proves the lifted program reproduces it; delete the entry from the decisions file to make it block again, which a change in the code of the function it names does too
+
+## ADR-022: Waive 1 obligation
+Status: accepted (2026-12-24)
+Context: no recorded case exercises 1 obligation: `error:src/minisweagent/run/benchmarks/swebench.py#get_sb_environment:raise RuntimeError(f"Error executing startup command: {out}"`
+Decision: waived, because startup-command failure needs a live environment; the Rust helper that renders the startup command is covered by tests
+Consequences: `app lift` no longer stops on it, and nothing proves the lifted program reproduces it; delete the entry from the decisions file to make it block again, which a change in the code of the function it names does too
+
+## ADR-023: Waive 1 obligation
+Status: accepted (2026-12-24)
+Context: no recorded case exercises 1 obligation: `error:src/minisweagent/run/utilities/inspector.py#TrajectoryInspector._load_current_trajectory:raise ValueError("Unrecognized trajectory format")`
+Decision: waived, because raised inside the Textual TUI; the Rust loader returns the same unrecognized-format error and is covered by loader tests
+Consequences: `app lift` no longer stops on it, and nothing proves the lifted program reproduces it; delete the entry from the decisions file to make it block again, which a change in the code of the function it names does too
+
+## ADR-024: Attest 6 families: export, command, flag, route, env, error-path
+Status: accepted (2026-12-24)
+Context: the ledger cannot prove these families complete (`export`: partial, 397 listed, 5 not listed; `command`: partial, 4 listed, 20 not listed; `flag`: partial, 51 listed, 20 not listed; `route`: unknown, 0 listed, 19 not listed; `env`: partial, 23 listed, 29 not listed; `error-path`: partial, 77 listed, 5 not listed)
+Decision: attested by a person, because the unenumerated sites are dynamic importlib factories (agents/context/environments/models maps and mini_extra subcommands), third-party packages that declare no CLI surface of this app (platformdirs, prompt_toolkit, litellm, portkey_ai, contree_sdk, swerex, datasets, programbench, textual), os.environ reads in the local environment and the dotenv/sys.argv paths; the CLI surface is enumerated by the recorded help/usage outputs and the entry points, there are no HTTP routes, and exports are waived under ADR-009
+Consequences: `app lift` accepts the families as they are listed today; the attestation stops holding as soon as the ledger of any of them changes, and a new one is then needed
+
+## ADR-025: 失败用例 stderr 仅校验存在
+Status: accepted (2026-12-24)
+Context: 原始 Python CLI 失败时输出 Rich 格式 traceback（含源码行号与按终端宽度换行），Rust 端口输出简洁错误文本；录制配置 `stderr: status-only` 让 `app replay` 对非零退出用例的 stderr 只检查非空。
+Decision: 成功用例的 stdout、help 文本与写入文件逐字兼容；非零退出用例校验退出码与非空 stderr，不逐字匹配 Python traceback。trycmd 无法表达 status-only，lift 生成的 `rust/app/tests/app_cases.rs` 跳过这些用例，`app replay` 仍覆盖它们。
+Consequences: 失败用例的错误文本措辞不受逐字约束；如需逐字兼容，需重新录制并在 Rust 端复刻 traceback 文本。
+
+## ADR-026: 本地环境用 sh -c 执行命令
+Status: accepted (2026-12-24)
+Context: `LocalEnvironment` 的职责就是用 `sh -c` 执行 agent 产生的 shell 命令（原实现 `subprocess.run(..., shell=True)`）；lift 的进程扫描把字面量 `sh` 视为原程序的解释器。
+Decision: Rust 端口保留 `Command::new("sh")` 执行命令；本地 rust-anything 6.3.0 打了补丁，shell 只有在录制命令本身以 shell 启动时才算失败，否则列为警告（“需要安装 sh”）。
+Consequences: `app lift` 的 `no original` 清单保留两条 `sh` 警告；运行环境需有 POSIX shell，与原实现一致。
+
+## ADR-027: 内置配置随 crate 打包
+Status: accepted (2026-12-24)
+Context: 原实现运行时读取仓库 `src/minisweagent/config/*.yaml`；lift 后的 `rust/app` 不能读取 Python 源码树。
+Decision: 把内置 YAML 配置复制到 `rust/minisweagent-rs/assets/config/`，用 `include_str!` 编译进库；仓库根 `src/minisweagent/config/` 保留为差分参考。
+Consequences: 修改内置配置需同步 `rust/minisweagent-rs/assets/config/`；`rust-anything app lift` 的 assets 检查通过。

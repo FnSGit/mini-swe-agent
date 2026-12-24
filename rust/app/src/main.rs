@@ -1,19 +1,23 @@
 mod front_door_cli;
-mod original;
 mod units;
 
 use std::ffi::OsString;
 use std::process::ExitCode;
 
-fn main() -> ExitCode {
-    original::report_fallbacks();
-    let argv: Vec<OsString> = std::env::args_os().collect();
-    if let Some(code) = mini_swe_agent::cli::try_run(&argv) {
-        return code;
+/// Tells `rust-anything app replay` this build counts its fallbacks, even when it makes none.
+fn report_fallbacks() {
+    if let Some(path) = std::env::var_os("RUST_ANYTHING_FALLBACK_LOG") {
+        let _ = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(path);
     }
-    if std::env::var_os("RUST_ANYTHING_MODE").is_none_or(|mode| mode != "old")
-        && let Ok(matches) = front_door_cli::command().try_get_matches_from(&argv)
-    {
+}
+
+fn main() -> ExitCode {
+    report_fallbacks();
+    let argv: Vec<OsString> = std::env::args_os().collect();
+    if let Ok(matches) = front_door_cli::command().try_get_matches_from(&argv) {
         let (command, sub) = matches
             .subcommand()
             .unwrap_or((front_door_cli::ROOT, &matches));
@@ -21,5 +25,10 @@ fn main() -> ExitCode {
             return code;
         }
     }
-    original::run(&argv[1..])
+    let name = argv
+        .get(1)
+        .map(|arg| arg.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    eprintln!("unknown entrypoint: {name}");
+    ExitCode::from(2)
 }

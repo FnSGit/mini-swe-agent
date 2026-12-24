@@ -5,8 +5,8 @@ use std::time::Duration;
 
 #[test]
 fn inspector_renders_and_quits_in_pty() {
-    let fixture = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../tests/test_data/local.traj.json");
+    let fixture =
+        std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/local.traj.json");
     let pty = native_pty_system()
         .openpty(PtySize {
             rows: 30,

@@ -1,0 +1,13 @@
+minisweagent: INFO: Results will be saved to out                                                                                                                                                        
+Logging to 'out/minisweagent.log'
+minisweagent: INFO: Loading dataset reference/swebench-dataset, split train...                                                                                                                          
+minisweagent: INFO: Instance slice: 2 -> 1 instances                                                                                                                                                    
+minisweagent: INFO: Running on 1 instances...                                                                                                                                                           
+minisweagent: INFO: Building agent config from specs: ['reference/deterministic.yaml']                                                                                                                  
+minisweagent: INFO: Saved trajectory to 'out/test__repo-2/test__repo-2.traj.json'                                                                                                                       
+  Overall Progress ($1.00) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 1/1 100% 0:00:00 eta: 0:00:00
+┏━━━━━━━━━━━━━┳━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ Exit Status ┃ Count ┃ Most recent instances                                   ┃
+┡━━━━━━━━━━━━━╇━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
+│ Submitted   │     1 │ test__repo-2                                            │
+└─────────────┴───────┴─────────────────────────────────────────────────────────┘

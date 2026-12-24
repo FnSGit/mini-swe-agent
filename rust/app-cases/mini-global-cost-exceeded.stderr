@@ -1,0 +1,103 @@
+Warning: Input is not a terminal (fd=0).
+╭───────────────────── Traceback (most recent call last) ──────────────────────╮
+│ [REPO]/src/minisweage │
+│ nt/run/mini.py:102 in main                                                   │
+│                                                                              │
+│    99 │   model = get_model(config=config.get("model", {}))                  │
+│   100 │   env = get_environment(config.get("environment", {}),               │
+│       default_type="local")                                                  │
+│   101 │   agent = get_agent(model, env, config.get("agent", {}),             │
+│       default_type="interactive")                                            │
+│ ❱ 102 │   agent.run(run_task)                                                │
+│   103 │   if (output_path := config.get("agent", {}).get("output_path")):    │
+│   104 │   │   console.print(f"Saved trajectory to [bold                      │
+│       green]'{output_path}'[/bold green]")                                   │
+│   105 │   return agent                                                       │
+│                                                                              │
+│ [REPO]/src/minisweage │
+│ nt/agents/default.py:102 in run                                              │
+│                                                                              │
+│    99 │   │   )                                                              │
+│   100 │   │   while True:                                                    │
+│   101 │   │   │   try:                                                       │
+│ ❱ 102 │   │   │   │   self.step()                                            │
+│   103 │   │   │   │   self.n_consecutive_format_errors = 0  # reset on any   │
+│       clean step                                                             │
+│   104 │   │   │   except FormatError as e:                                   │
+│   105 │   │   │   │   # The call was billed before parsing failed, so        │
+│       query() never got to charge it.                                        │
+│                                                                              │
+│ [REPO]/src/minisweage │
+│ nt/agents/interactive.py:113 in step                                         │
+│                                                                              │
+│   110 │   │   # Override the step method to handle user interruption         │
+│   111 │   │   try:                                                           │
+│   112 │   │   │   console.print(Rule())                                      │
+│ ❱ 113 │   │   │   return super().step()                                      │
+│   114 │   │   except KeyboardInterrupt:                                      │
+│   115 │   │   │   interruption_message =                                     │
+│       self._prompt_and_handle_slash_commands(                                │
+│   116 │   │   │   │   "\n\n[bold yellow]Interrupted.[/bold yellow] "         │
+│                                                                              │
+│ [REPO]/src/minisweage │
+│ nt/agents/default.py:132 in step                                             │
+│                                                                              │
+│   129 │                                                                      │
+│   130 │   def step(self) -> list[dict]:                                      │
+│   131 │   │   """Query the LM, execute actions."""                           │
+│ ❱ 132 │   │   return self.execute_actions(self.query())                      │
+│   133 │                                                                      │
+│   134 │   def query(self) -> dict:                                           │
+│   135 │   │   """Query the model and return model messages. Override to add  │
+│       hooks."""                                                              │
+│                                                                              │
+│ [REPO]/src/minisweage │
+│ nt/agents/interactive.py:74 in query                                         │
+│                                                                              │
+│    71 │   │   │   │   │   return msg                                         │
+│    72 │   │   try:                                                           │
+│    73 │   │   │   with console.status("Waiting for the LM to respond..."):   │
+│ ❱  74 │   │   │   │   return super().query()                                 │
+│    75 │   │   except TimeExceeded:                                           │
+│    76 │   │   │   # A wall-clock limit can't be lifted by raising the        │
+│       step/cost limits                                                       │
+│    77 │   │   │   # (the next query re-checks the clock and raises again),   │
+│       so prompting                                                           │
+│                                                                              │
+│ [REPO]/src/minisweage │
+│ nt/agents/default.py:153 in query                                            │
+│                                                                              │
+│   150 │   │   │   │   }                                                      │
+│   151 │   │   │   )                                                          │
+│   152 │   │   self.n_calls += 1                                              │
+│ ❱ 153 │   │   message = self.model.query(self.context(self))                 │
+│   154 │   │   self.cost += message.get("extra", {}).get("cost", 0.0)         │
+│   155 │   │   self.add_messages(message)                                     │
+│   156 │   │   return message                                                 │
+│                                                                              │
+│ [REPO]/src/minisweage │
+│ nt/models/test_models.py:135 in query                                        │
+│                                                                              │
+│   132 │   │   output = self.config.outputs[self.current_index]               │
+│   133 │   │   if _process_test_actions(output.get("extra",                   │
+│       {}).get("actions", [])):                                               │
+│   134 │   │   │   return self.query(messages, **kwargs)                      │
+│ ❱ 135 │   │   GLOBAL_MODEL_STATS.add(self.config.cost_per_call)              │
+│   136 │   │   return output                                                  │
+│   137 │                                                                      │
+│   138 │   def query_text(self, messages: list[dict]) -> dict:                │
+│                                                                              │
+│ [REPO]/src/minisweage │
+│ nt/models/__init__.py:31 in add                                              │
+│                                                                              │
+│    28 │   │   │   self._cost += cost                                         │
+│    29 │   │   │   self._n_calls += 1                                         │
+│    30 │   │   if 0 < self.cost_limit < self._cost or 0 < self.call_limit <   │
+│       self._n_calls + 1:                                                     │
+│ ❱  31 │   │   │   raise RuntimeError(f"Global cost/call limit exceeded:      │
+│       ${self._cost:.4f} / {self._n_calls}")                                  │
+│    32 │                                                                      │
+│    33 │   @property                                                          │
+│    34 │   def cost(self) -> float:                                           │
+╰──────────────────────────────────────────────────────────────────────────────╯
+RuntimeError: Global cost/call limit exceeded: $1.0000 / 1

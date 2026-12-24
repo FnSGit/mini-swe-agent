@@ -9,7 +9,16 @@
     "timestamps",
     "uuids"
   ],
+  "normalizers": {
+    "epoch": "[0-9]{10}\\.[0-9]+"
+  },
   "timeout_secs": 30,
+  "unordered": {
+    "example-025-swebench": [
+      "file exit_statuses_1798080887.733526.yaml",
+      "file preds.json"
+    ]
+  },
   "fresh": [
     "reference"
   ],
@@ -31,7 +40,28 @@
     "programbench-help",
     "mini-extra-unknown-subcommand",
     "deterministic-submit",
-    "deterministic-config-error"
+    "deterministic-config-error",
+    "mini-all-flags",
+    "mini-env-config-path",
+    "mini-global-limits",
+    "config-set",
+    "config-unset",
+    "config-edit",
+    "config-setup",
+    "config-no-args",
+    "swebench-single-local",
+    "swebench-batch-local",
+    "inspector-missing-path",
+    "inspector-empty-dir",
+    "mini-model-name-env",
+    "mini-config-dir-env",
+    "mini-config-empty-key",
+    "mini-no-model-error",
+    "mini-unknown-model-class",
+    "mini-unknown-agent-class",
+    "mini-unknown-environment-class",
+    "mini-unknown-context-class",
+    "mini-global-cost-exceeded"
   ],
   "stderr": "status-only"
 }

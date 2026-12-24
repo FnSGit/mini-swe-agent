@@ -1,0 +1,19 @@
+This is mini-swe-agent version 3.1.0.
+Check the v2 migration guide at https://klieret.short.gy/mini-v2-migration
+Loading global config from '/tmp/mini-swe-agent-record-global/.env'
+Global cost/call limit: $5.0000 / 10
+Building agent config from specs: ['reference/deterministic.yaml']
+
+System:
+You are a helpful assistant.
+
+User:
+Task: Say hello
+────────────────────────────────────────────────────────────────────────────────
+
+mini-swe-agent (step 1, $1.00):
+Finishing the task.
+
+Exit:
+
+Saved trajectory to '/dev/null'

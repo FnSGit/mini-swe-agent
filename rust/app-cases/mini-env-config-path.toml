@@ -1,0 +1,8 @@
+bin.name = "all_entrypoints"
+args = ["mini", "-t", "Say hello", "-y", "--exit-immediately", "-o", "/dev/null"]
+env.add.MSWEA_CONFIGURED = "true"
+env.add.MSWEA_GLOBAL_CONFIG_DIR = "/tmp/mini-swe-agent-record-global"
+env.add.MSWEA_MINI_CONFIG_PATH = "reference/deterministic.yaml"
+env.add.MSWEA_SILENT_STARTUP = "1"
+status.code = 0
+fs.sandbox = true

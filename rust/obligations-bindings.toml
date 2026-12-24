@@ -1,0 +1,314 @@
+[[bind]]
+obligation = "command:src/minisweagent/run/utilities/config.py#edit"
+cases = ["cli:config-edit"]
+reason = "recorded through the `config` entrypoint: the dispatcher strips the entrypoint word before the config app sees its argv, so the command rule does not match"
+
+[[bind]]
+obligation = "command:src/minisweagent/run/utilities/config.py#set"
+cases = ["cli:config-set"]
+reason = "recorded through the `config` entrypoint: the dispatcher strips the entrypoint word before the config app sees its argv, so the command rule does not match"
+
+[[bind]]
+obligation = "command:src/minisweagent/run/utilities/config.py#setup"
+cases = ["cli:config-setup"]
+reason = "recorded through the `config` entrypoint: the dispatcher strips the entrypoint word before the config app sees its argv, so the command rule does not match"
+
+[[bind]]
+obligation = "command:src/minisweagent/run/utilities/config.py#unset"
+cases = ["cli:config-unset"]
+reason = "recorded through the `config` entrypoint: the dispatcher strips the entrypoint word before the config app sees its argv, so the command rule does not match"
+
+[[bind]]
+obligation = "flag:src/minisweagent/run/mini.py#--agent-class"
+cases = ["cli:mini-all-flags"]
+reason = "the recorded case passes the long flag to mini"
+
+[[bind]]
+obligation = "flag:src/minisweagent/run/mini.py#--config"
+cases = ["cli:mini-all-flags"]
+reason = "the recorded case passes the long flag to mini"
+
+[[bind]]
+obligation = "flag:src/minisweagent/run/mini.py#--cost-limit"
+cases = ["cli:mini-all-flags"]
+reason = "the recorded case passes the long flag to mini"
+
+[[bind]]
+obligation = "flag:src/minisweagent/run/mini.py#--environment-class"
+cases = ["cli:mini-all-flags"]
+reason = "the recorded case passes the long flag to mini"
+
+[[bind]]
+obligation = "flag:src/minisweagent/run/mini.py#--exit-immediately"
+cases = ["cli:mini-all-flags"]
+reason = "the recorded case passes the long flag to mini"
+
+[[bind]]
+obligation = "flag:src/minisweagent/run/mini.py#--model"
+cases = ["cli:mini-all-flags"]
+reason = "the recorded case passes the long flag to mini"
+
+[[bind]]
+obligation = "flag:src/minisweagent/run/mini.py#--model-class"
+cases = ["cli:mini-all-flags"]
+reason = "the recorded case passes the long flag to mini"
+
+[[bind]]
+obligation = "flag:src/minisweagent/run/mini.py#--output"
+cases = ["cli:mini-all-flags"]
+reason = "the recorded case passes the long flag to mini"
+
+[[bind]]
+obligation = "flag:src/minisweagent/run/mini.py#--task"
+cases = ["cli:mini-all-flags"]
+reason = "the recorded case passes the long flag to mini"
+
+[[bind]]
+obligation = "flag:src/minisweagent/run/mini.py#--yolo"
+cases = ["cli:mini-all-flags"]
+reason = "the recorded case passes the long flag to mini"
+
+[[bind]]
+obligation = "flag:src/minisweagent/run/utilities/config.py#set/[key]"
+cases = ["cli:config-set"]
+reason = "the recorded config case passes the positional argument"
+
+[[bind]]
+obligation = "flag:src/minisweagent/run/utilities/config.py#set/[value]"
+cases = ["cli:config-set"]
+reason = "the recorded config case passes the positional argument"
+
+[[bind]]
+obligation = "flag:src/minisweagent/run/utilities/config.py#unset/[key]"
+cases = ["cli:config-unset"]
+reason = "the recorded config case passes the positional argument"
+
+[[bind]]
+obligation = "flag:src/minisweagent/run/utilities/inspector.py#--reasoning"
+cases = ["cli:inspector-missing-path"]
+reason = "the recorded case parses --reasoning before the path check fails"
+
+[[bind]]
+obligation = "flag:src/minisweagent/run/utilities/inspector.py#[path]"
+cases = ["cli:inspector-empty-dir"]
+reason = "the recorded case passes the path positional"
+
+[[bind]]
+obligation = "flag:src/minisweagent/run/benchmarks/swebench.py#--config"
+cases = ["cli:swebench-batch-local"]
+reason = "the recorded batch case passes the flag against a local dataset with the deterministic model and local environment"
+
+[[bind]]
+obligation = "flag:src/minisweagent/run/benchmarks/swebench.py#--environment-class"
+cases = ["cli:swebench-batch-local"]
+reason = "the recorded batch case passes the flag against a local dataset with the deterministic model and local environment"
+
+[[bind]]
+obligation = "flag:src/minisweagent/run/benchmarks/swebench.py#--filter"
+cases = ["cli:swebench-batch-local"]
+reason = "the recorded batch case passes the flag against a local dataset with the deterministic model and local environment"
+
+[[bind]]
+obligation = "flag:src/minisweagent/run/benchmarks/swebench.py#--model"
+cases = ["cli:swebench-batch-local"]
+reason = "the recorded batch case passes the flag against a local dataset with the deterministic model and local environment"
+
+[[bind]]
+obligation = "flag:src/minisweagent/run/benchmarks/swebench.py#--model-class"
+cases = ["cli:swebench-batch-local"]
+reason = "the recorded batch case passes the flag against a local dataset with the deterministic model and local environment"
+
+[[bind]]
+obligation = "flag:src/minisweagent/run/benchmarks/swebench.py#--output"
+cases = ["cli:swebench-batch-local"]
+reason = "the recorded batch case passes the flag against a local dataset with the deterministic model and local environment"
+
+[[bind]]
+obligation = "flag:src/minisweagent/run/benchmarks/swebench.py#--redo-existing"
+cases = ["cli:swebench-batch-local"]
+reason = "the recorded batch case passes the flag against a local dataset with the deterministic model and local environment"
+
+[[bind]]
+obligation = "flag:src/minisweagent/run/benchmarks/swebench.py#--shuffle"
+cases = ["cli:swebench-batch-local"]
+reason = "the recorded batch case passes the flag against a local dataset with the deterministic model and local environment"
+
+[[bind]]
+obligation = "flag:src/minisweagent/run/benchmarks/swebench.py#--slice"
+cases = ["cli:swebench-batch-local"]
+reason = "the recorded batch case passes the flag against a local dataset with the deterministic model and local environment"
+
+[[bind]]
+obligation = "flag:src/minisweagent/run/benchmarks/swebench.py#--split"
+cases = ["cli:swebench-batch-local"]
+reason = "the recorded batch case passes the flag against a local dataset with the deterministic model and local environment"
+
+[[bind]]
+obligation = "flag:src/minisweagent/run/benchmarks/swebench.py#--subset"
+cases = ["cli:swebench-batch-local"]
+reason = "the recorded batch case passes the flag against a local dataset with the deterministic model and local environment"
+
+[[bind]]
+obligation = "flag:src/minisweagent/run/benchmarks/swebench.py#--workers"
+cases = ["cli:swebench-batch-local"]
+reason = "the recorded batch case passes the flag against a local dataset with the deterministic model and local environment"
+
+[[bind]]
+obligation = "flag:src/minisweagent/run/benchmarks/swebench_single.py#--agent-class"
+cases = ["cli:swebench-single-local"]
+reason = "the recorded single-instance case passes the flag against a local dataset with the deterministic model and local environment"
+
+[[bind]]
+obligation = "flag:src/minisweagent/run/benchmarks/swebench_single.py#--config"
+cases = ["cli:swebench-single-local"]
+reason = "the recorded single-instance case passes the flag against a local dataset with the deterministic model and local environment"
+
+[[bind]]
+obligation = "flag:src/minisweagent/run/benchmarks/swebench_single.py#--cost-limit"
+cases = ["cli:swebench-single-local"]
+reason = "the recorded single-instance case passes the flag against a local dataset with the deterministic model and local environment"
+
+[[bind]]
+obligation = "flag:src/minisweagent/run/benchmarks/swebench_single.py#--environment-class"
+cases = ["cli:swebench-single-local"]
+reason = "the recorded single-instance case passes the flag against a local dataset with the deterministic model and local environment"
+
+[[bind]]
+obligation = "flag:src/minisweagent/run/benchmarks/swebench_single.py#--exit-immediately"
+cases = ["cli:swebench-single-local"]
+reason = "the recorded single-instance case passes the flag against a local dataset with the deterministic model and local environment"
+
+[[bind]]
+obligation = "flag:src/minisweagent/run/benchmarks/swebench_single.py#--instance"
+cases = ["cli:swebench-single-local"]
+reason = "the recorded single-instance case passes the flag against a local dataset with the deterministic model and local environment"
+
+[[bind]]
+obligation = "flag:src/minisweagent/run/benchmarks/swebench_single.py#--model"
+cases = ["cli:swebench-single-local"]
+reason = "the recorded single-instance case passes the flag against a local dataset with the deterministic model and local environment"
+
+[[bind]]
+obligation = "flag:src/minisweagent/run/benchmarks/swebench_single.py#--model-class"
+cases = ["cli:swebench-single-local"]
+reason = "the recorded single-instance case passes the flag against a local dataset with the deterministic model and local environment"
+
+[[bind]]
+obligation = "flag:src/minisweagent/run/benchmarks/swebench_single.py#--output"
+cases = ["cli:swebench-single-local"]
+reason = "the recorded single-instance case passes the flag against a local dataset with the deterministic model and local environment"
+
+[[bind]]
+obligation = "flag:src/minisweagent/run/benchmarks/swebench_single.py#--split"
+cases = ["cli:swebench-single-local"]
+reason = "the recorded single-instance case passes the flag against a local dataset with the deterministic model and local environment"
+
+[[bind]]
+obligation = "flag:src/minisweagent/run/benchmarks/swebench_single.py#--subset"
+cases = ["cli:swebench-single-local"]
+reason = "the recorded single-instance case passes the flag against a local dataset with the deterministic model and local environment"
+
+[[bind]]
+obligation = "flag:src/minisweagent/run/benchmarks/swebench_single.py#--yolo"
+cases = ["cli:swebench-single-local"]
+reason = "the recorded single-instance case passes the flag against a local dataset with the deterministic model and local environment"
+
+[[bind]]
+obligation = "env:EDITOR"
+cases = ["cli:config-edit"]
+reason = "the recorded edit case sets EDITOR"
+
+[[bind]]
+obligation = "env:MSWEA_CONFIGURED"
+cases = ["cli:deterministic-submit"]
+reason = "the recorded case sets MSWEA_CONFIGURED so first-time setup is skipped"
+
+[[bind]]
+obligation = "env:MSWEA_SILENT_STARTUP"
+cases = ["cli:deterministic-submit"]
+reason = "the recorded case sets MSWEA_SILENT_STARTUP"
+
+[[bind]]
+obligation = "env:MSWEA_GLOBAL_CONFIG_DIR"
+cases = ["cli:deterministic-submit"]
+reason = "the recorded case sets MSWEA_GLOBAL_CONFIG_DIR"
+
+[[bind]]
+obligation = "env:MSWEA_MINI_CONFIG_PATH"
+cases = ["cli:mini-env-config-path"]
+reason = "the recorded case selects its config through MSWEA_MINI_CONFIG_PATH"
+
+[[bind]]
+obligation = "env:MSWEA_GLOBAL_COST_LIMIT"
+cases = ["cli:mini-global-limits"]
+reason = "the recorded case sets MSWEA_GLOBAL_COST_LIMIT and prints the startup limit line"
+
+[[bind]]
+obligation = "env:MSWEA_GLOBAL_CALL_LIMIT"
+cases = ["cli:mini-global-limits"]
+reason = "the recorded case sets MSWEA_GLOBAL_CALL_LIMIT and prints the startup limit line"
+
+[[bind]]
+obligation = "env:MSWEA_MODEL_NAME"
+cases = ["cli:mini-model-name-env"]
+reason = "the recorded case omits model_name in config and resolves it from MSWEA_MODEL_NAME"
+
+[[bind]]
+obligation = "env:MSWEA_CONFIG_DIR"
+cases = ["cli:mini-config-dir-env"]
+reason = "the recorded case finds custom.yaml through MSWEA_CONFIG_DIR"
+
+[[bind]]
+obligation = "error:src/minisweagent/config/__init__.py#get_config_path:raise FileNotFoundError(f\"Could not find config file for {co"
+cases = ["cli:deterministic-config-error"]
+reason = "the recorded missing-config case fails in get_config_path"
+
+[[bind]]
+obligation = "error:src/minisweagent/config/__init__.py#_key_value_spec_to_nested_dict:raise ValueError(f\"Invalid config spec {config_spec!r}: empt"
+cases = ["cli:mini-config-empty-key"]
+reason = "the recorded empty-key config spec fails in _key_value_spec_to_nested_dict"
+
+[[bind]]
+obligation = "error:src/minisweagent/models/__init__.py#get_model_name:raise ValueError(\"No default model set. Please run `mini-ext"
+cases = ["cli:mini-no-model-error"]
+reason = "the recorded case has no model name and no MSWEA_MODEL_NAME"
+
+[[bind]]
+obligation = "error:src/minisweagent/models/__init__.py#get_model_class:raise ValueError(msg)"
+cases = ["cli:mini-unknown-model-class"]
+reason = "the recorded case passes an unknown model class"
+
+[[bind]]
+obligation = "error:src/minisweagent/agents/__init__.py#get_agent_class:raise ValueError(msg)"
+cases = ["cli:mini-unknown-agent-class"]
+reason = "the recorded case passes an unknown agent class"
+
+[[bind]]
+obligation = "error:src/minisweagent/environments/__init__.py#get_environment_class:raise ValueError(msg)"
+cases = ["cli:mini-unknown-environment-class"]
+reason = "the recorded case passes an unknown environment class"
+
+[[bind]]
+obligation = "error:src/minisweagent/context/__init__.py#get_context_class:raise ValueError(msg)"
+cases = ["cli:mini-unknown-context-class"]
+reason = "the recorded case passes an unknown context class"
+
+[[bind]]
+obligation = "error:src/minisweagent/models/__init__.py#GlobalModelStats.add:raise RuntimeError(f\"Global cost/call limit exceeded: ${self"
+cases = ["cli:mini-global-cost-exceeded"]
+reason = "the recorded case exceeds MSWEA_GLOBAL_COST_LIMIT on the first call"
+
+[[bind]]
+obligation = "error:src/minisweagent/environments/local.py#LocalEnvironment._check_finished:raise Submitted( { \"role\": \"exit\", \"content\": submission, \"e"
+cases = ["cli:deterministic-submit"]
+reason = "the recorded case submits through the local environment's completion marker"
+
+[[bind]]
+obligation = "error:src/minisweagent/run/utilities/inspector.py#main:raise typer.BadParameter(f\"Error: Path '{path}' does not exi"
+cases = ["cli:inspector-missing-path"]
+reason = "the recorded case passes a path that does not exist"
+
+[[bind]]
+obligation = "error:src/minisweagent/run/utilities/inspector.py#main:raise typer.BadParameter(f\"No trajectory files found in '{pa"
+cases = ["cli:inspector-empty-dir"]
+reason = "the recorded case passes a directory without trajectory files"

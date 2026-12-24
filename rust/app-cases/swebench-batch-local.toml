@@ -1,0 +1,9 @@
+bin.name = "all_entrypoints"
+args = ["swebench", "--subset", "reference/swebench-dataset", "--split", "train", "--slice", "0:1", "--filter", "test__.*", "--shuffle", "--output", "out", "--workers", "2", "--model", "deterministic", "--model-class", "deterministic", "--redo-existing", "--config", "reference/deterministic.yaml", "--environment-class", "local"]
+env.add.COLUMNS = "200"
+env.add.HF_DATASETS_DISABLE_PROGRESS_BARS = "1"
+env.add.MSWEA_CONFIGURED = "true"
+env.add.MSWEA_GLOBAL_CONFIG_DIR = "/tmp/mini-swe-agent-record-global"
+env.add.MSWEA_SILENT_STARTUP = "1"
+status.code = 0
+fs.sandbox = true

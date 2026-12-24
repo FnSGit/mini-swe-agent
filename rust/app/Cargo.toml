@@ -1,8 +1,8 @@
 [package]
 name = "mini-swe-agent"
 version = "3.1.0"
-edition.workspace = true
-rust-version.workspace = true
+edition = "2024"
+rust-version = "1.97"
 publish = false
 description = "Minimal AI software engineering agent, ported to Rust"
 
@@ -15,25 +15,17 @@ name = "mini-inspector"
 path = "src/bin/mini-inspector.rs"
 
 [dependencies]
-anyhow = "1"
-async-trait = "0.1"
-base64 = "0.22"
 clap = "4"
-libc = "0.2"
-crossterm = "0.27"
-minijinja = "2"
-ratatui = "0.26"
-regex = "1"
-reqwest = { version = "0.13", default-features = false, features = ["blocking", "json", "rustls"] }
-serde = { version = "1", features = ["derive"] }
-serde_json = { version = "1", features = ["preserve_order"] }
-serde_yaml_ng = "0.10"
-tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"] }
-url = "2"
-uuid = { version = "1", features = ["v4"] }
-wait-timeout = "0.2"
+minisweagent-rs = { path = "../minisweagent-rs" }
 
 [dev-dependencies]
+anyhow = "1"
+async-trait = "0.1"
 portable-pty = "0.8"
+regex = "1"
+serde_json = { version = "1", features = ["preserve_order"] }
+serde_yaml_ng = "0.10"
 tempfile = "3"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"] }
 wiremock = "0.6"
+trycmd = "1"
