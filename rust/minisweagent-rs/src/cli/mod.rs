@@ -1098,7 +1098,6 @@ pub(crate) fn build_model(model_config: &Value) -> Result<AnyModel> {
         .unwrap_or("");
     if !model_class.is_empty() && !model_class_known(model_class) {
         bail!(
-            "Unknown model class: {model_class} (resolved to {model_class}, available: litellm, litellm_textbased, litellm_response, openrouter, openrouter_textbased, openrouter_response, portkey, portkey_response, requesty, deterministic)"
             "Unknown model class: {model_class} (resolved to {model_class}, available: litellm, litellm_textbased, litellm_response, openrouter, openrouter_textbased, openrouter_response, portkey, portkey_response, requesty, deterministic, openai, openai_compatible, openai_chat, anthropic, anthropic_messages)"
         );
     }
