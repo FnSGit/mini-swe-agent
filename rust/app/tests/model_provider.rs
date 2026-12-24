@@ -300,6 +300,7 @@ async fn missing_pricing_errors_by_default() {
 
 #[tokio::test]
 async fn anthropic_thinking_level_sets_budget_and_preserves_thinking_blocks() {
+async fn anthropic_thinking_level_uses_adaptive_effort_and_preserves_thinking_blocks() {
     let server = MockServer::start().await;
     Mock::given(method("POST"))
         .and(path("/v1/messages"))
@@ -350,9 +351,37 @@ async fn anthropic_thinking_level_sets_budget_and_preserves_thinking_blocks() {
         json!({"type": "enabled", "budget_tokens": 8192})
     );
     assert_eq!(first["max_tokens"], 12288);
+    assert_eq!(first["thinking"], json!({"type": "adaptive"}));
+    assert_eq!(first["output_config"], json!({"effort": "medium"}));
+    assert_eq!(first["max_tokens"], 4096);
+    assert!(first.get("budget_tokens").is_none());
     let second: Value = serde_json::from_slice(&requests[1].body).unwrap();
     assert_eq!(second["messages"][1]["content"][0]["type"], "thinking");
     assert_eq!(second["messages"][1]["content"][0]["thinking"], "plan");
     assert_eq!(second["messages"][1]["content"][1]["type"], "text");
     assert_eq!(second["messages"][1]["content"][2]["type"], "tool_use");
+
+    let off = ProviderModel::new(
+        ProviderModelConfig {
+            protocol: ProviderProtocol::AnthropicMessages,
+            base_url: server.uri(),
+            model_name: "claude-sonnet-4-5-20250929".into(),
+            model_kwargs: json!({}),
+            context_window: Some(200000),
+            cost_tracking: CostTracking::IgnoreErrors,
+            api_key: None,
+            pricing: None,
+            cost_per_call: None,
+            thinking_level: Some(minisweagent_rs::model::ThinkingLevel::Off),
+        },
+        stats(),
+    )
+    .unwrap();
+    off.query(&[Message::new("user", json!("hi"))], &json!({}))
+        .await
+        .unwrap();
+    let requests = server.received_requests().await.unwrap();
+    let off_body: Value = serde_json::from_slice(&requests[2].body).unwrap();
+    assert_eq!(off_body["thinking"], json!({"type": "disabled"}));
+    assert!(off_body.get("output_config").is_none());
 }

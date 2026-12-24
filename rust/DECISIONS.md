@@ -205,3 +205,11 @@ Status: accepted (2026-12-24)
 Context: 原版通过 `model_kwargs` 透传 reasoning_effort/thinking，Rust 端口之前没有一等配置；sextant 支持 off/minimal/low/medium/high/xhigh/max 档位，但 Chat/Responses 入站只识别 low/medium/high。
 Decision: 新增 `model.thinking_level` 与 CLI `--thinking-level`（mini/hello-world/benchmarks），映射到 sextant 的 `reasoning_effort`/`reasoning.effort`、直连 OpenAI 的 `reasoning_effort`、直连 Anthropic 的 `thinking.budget_tokens`；`model_kwargs` 中的原始字段仍可覆盖自动映射。直连 Anthropic 自动保证默认 `max_tokens > budget_tokens` 并回传历史 thinking 块。
 Consequences: 不配置时行为不变；`xhigh`/`max` 在 OpenAI/sextant 3 桶协议下折叠为 `high`；`off` 不发送思考字段；用户显式传入的原始参数优先。
+Decision: 新增 `model.thinking_level` 与 CLI `--thinking-level`（mini/hello-world/benchmarks），映射到 sextant 的 `reasoning_effort`/`reasoning.effort`、直连 OpenAI 的 `reasoning_effort`、直连 Anthropic 的 adaptive thinking（`thinking: {type:"adaptive"}` + `output_config.effort`）；`model_kwargs` 中的原始字段仍可覆盖自动映射。直连 Anthropic 在 `off` 时显式发送 `{"type":"disabled"}`，并回传历史 thinking 块。
+Consequences: 不配置时行为不变；`xhigh`/`max` 在 OpenAI/sextant 3 桶协议下折叠为 `high`；用户显式传入的原始参数优先。
+
+## ADR-030: 直连 Anthropic 默认 adaptive thinking
+Status: accepted (2026-12-24)
+Context: 直连 Anthropic 原先按档位下发 `budget_tokens`，实际使用中 budget 触发大量约束与上游拒绝；sextant 已将 Anthropic 出站默认从 manual budget 切换为 adaptive（`thinking:{type:"adaptive"}` + `output_config.effort`）。
+Decision: 直连 Anthropic 对齐 sextant，默认使用 adaptive thinking，`anthropic_effort` 按 minimal/low→low、medium、high、xhigh、max 直通；不再计算或下发 `budget_tokens`；`off` 显式发送 `{"type":"disabled"}`。需要旧 manual 形态时通过 `model_kwargs.thinking` / `output_config` 覆盖。
+Consequences: 现行 Anthropic 4.7+ 与兼容网关可直接工作；只接受 `enabled + budget_tokens` 的老上游需显式用 `model_kwargs` 覆盖；`max_tokens` 保持默认 4096 或由 `model_kwargs.max_tokens` 指定。
