@@ -199,3 +199,9 @@ Status: accepted (2026-12-24)
 Context: 原版通过 litellm 直接调用 provider；Rust 端口此前把所有非 deterministic 模型交给 sextant，使 sextant 成为硬依赖。agent 本质上是 LLM 客户端，应支持直接调用 OpenAI 兼容或 Anthropic 协议；sextant 作为默认路由但不是必须。
 Decision: 新增 `ProviderModel`（`model/provider.rs`），实现 OpenAI Chat Completions 与 Anthropic Messages 两种直连协议。通过 `model_class`（`openai`/`openai_compatible`/`openai_chat`/`anthropic`/`anthropic_messages`）、`model.protocol` 或 `model_kwargs.custom_llm_provider` 显式启用；未启用时继续走 `SextantModel`，保持默认兼容。支持 `model.api_key`/环境变量、`model.base_url`、`model.pricing`/`model.cost_per_call` 或 `cost_tracking: ignore_errors`。
 Consequences: 默认行为和已有录制用例不变；直连模式不依赖 sextant，但只覆盖 OpenAI Chat 与 Anthropic Messages 两种协议；未配置价格时默认仍要求显式忽略成本，与原版未注册模型的行为一致。
+
+## ADR-029: 统一思考级别配置
+Status: accepted (2026-12-24)
+Context: 原版通过 `model_kwargs` 透传 reasoning_effort/thinking，Rust 端口之前没有一等配置；sextant 支持 off/minimal/low/medium/high/xhigh/max 档位，但 Chat/Responses 入站只识别 low/medium/high。
+Decision: 新增 `model.thinking_level` 与 CLI `--thinking-level`（mini/hello-world/benchmarks），映射到 sextant 的 `reasoning_effort`/`reasoning.effort`、直连 OpenAI 的 `reasoning_effort`、直连 Anthropic 的 `thinking.budget_tokens`；`model_kwargs` 中的原始字段仍可覆盖自动映射。直连 Anthropic 自动保证默认 `max_tokens > budget_tokens` 并回传历史 thinking 块。
+Consequences: 不配置时行为不变；`xhigh`/`max` 在 OpenAI/sextant 3 桶协议下折叠为 `high`；`off` 不发送思考字段；用户显式传入的原始参数优先。

@@ -64,6 +64,7 @@ async fn openai_chat_sends_bearer_and_parses_tool_calls() {
             api_key: Some("test-key".into()),
             pricing: Some(ModelPricing { input: 1.0, output: 2.0, cache: 0.5 }),
             cost_per_call: None,
+            thinking_level: Some(minisweagent_rs::model::ThinkingLevel::High),
         },
         stats(),
     )
@@ -85,6 +86,7 @@ async fn openai_chat_sends_bearer_and_parses_tool_calls() {
     assert_eq!(body["model"], "gpt-4o");
     assert_eq!(body["temperature"], 0.0);
     assert_eq!(body["max_tokens"], 100);
+    assert_eq!(body["reasoning_effort"], "high");
     assert_eq!(
         body["messages"][0],
         json!({"role": "system", "content": "sys"})
@@ -117,6 +119,7 @@ async fn openai_chat_query_text_disables_tool_choice() {
             api_key: None,
             pricing: None,
             cost_per_call: None,
+            thinking_level: None,
         },
         stats(),
     )
@@ -158,6 +161,7 @@ async fn anthropic_messages_converts_history_tools_and_tool_use() {
                 cache: 0.5,
             }),
             cost_per_call: None,
+            thinking_level: None,
         },
         stats(),
     )
@@ -241,6 +245,7 @@ async fn anthropic_query_text_omits_tools() {
             api_key: None,
             pricing: None,
             cost_per_call: None,
+            thinking_level: None,
         },
         stats(),
     )
@@ -278,6 +283,7 @@ async fn missing_pricing_errors_by_default() {
             api_key: None,
             pricing: None,
             cost_per_call: None,
+            thinking_level: None,
         },
         stats(),
     )
@@ -290,4 +296,63 @@ async fn missing_pricing_errors_by_default() {
         error.to_string().contains("no pricing configured"),
         "{error}"
     );
+}
+
+#[tokio::test]
+async fn anthropic_thinking_level_sets_budget_and_preserves_thinking_blocks() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/messages"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "content": [
+                {"type": "thinking", "thinking": "plan", "signature": "sig"},
+                {"type": "text", "text": "running"},
+                {"type": "tool_use", "id": "toolu_1", "name": "bash", "input": {"command": "echo hi"}}
+            ],
+            "stop_reason": "tool_use",
+            "usage": {"input_tokens": 10, "output_tokens": 5}
+        })))
+        .mount(&server)
+        .await;
+    let model = ProviderModel::new(
+        ProviderModelConfig {
+            protocol: ProviderProtocol::AnthropicMessages,
+            base_url: server.uri(),
+            model_name: "claude-sonnet-4-5-20250929".into(),
+            model_kwargs: json!({}),
+            context_window: Some(200000),
+            cost_tracking: CostTracking::IgnoreErrors,
+            api_key: None,
+            pricing: None,
+            cost_per_call: None,
+            thinking_level: Some(minisweagent_rs::model::ThinkingLevel::Medium),
+        },
+        stats(),
+    )
+    .unwrap();
+    let assistant = model
+        .query(&[Message::new("user", json!("hi"))], &json!({}))
+        .await
+        .unwrap();
+    let mut tool = Message::new("tool", json!("file.txt"));
+    tool.fields.insert("tool_call_id".into(), json!("toolu_1"));
+    model
+        .query(
+            &[Message::new("user", json!("hi")), assistant, tool],
+            &json!({}),
+        )
+        .await
+        .unwrap();
+    let requests = server.received_requests().await.unwrap();
+    let first: Value = serde_json::from_slice(&requests[0].body).unwrap();
+    assert_eq!(
+        first["thinking"],
+        json!({"type": "enabled", "budget_tokens": 8192})
+    );
+    assert_eq!(first["max_tokens"], 12288);
+    let second: Value = serde_json::from_slice(&requests[1].body).unwrap();
+    assert_eq!(second["messages"][1]["content"][0]["type"], "thinking");
+    assert_eq!(second["messages"][1]["content"][0]["thinking"], "plan");
+    assert_eq!(second["messages"][1]["content"][1]["type"], "text");
+    assert_eq!(second["messages"][1]["content"][2]["type"], "tool_use");
 }

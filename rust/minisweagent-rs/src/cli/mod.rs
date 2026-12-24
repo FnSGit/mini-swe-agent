@@ -22,7 +22,7 @@ use crate::inspector;
 use crate::model::{
     AnyModel, CostTracking, DeterministicModel, DeterministicModelConfig, ModelPricing,
     ProviderModel, ProviderModelConfig, ProviderProtocol, SextantModel, SextantModelConfig,
-    model_kind_from_class, shared_stats,
+    ThinkingLevel, model_kind_from_class, shared_stats,
 };
 use crate::trajectory::Message;
 use anyhow::{Context, Result, bail};
@@ -41,6 +41,7 @@ pub struct MiniArgs {
     pub model_name: Option<String>,
     pub model_class: Option<String>,
     pub base_url: Option<String>,
+    pub thinking_level: Option<String>,
     pub agent_class: Option<String>,
     pub environment_class: Option<String>,
     pub task: Option<String>,
@@ -59,6 +60,11 @@ pub fn mini_command() -> Command {
         .arg(Arg::new("model").short('m').long("model").value_name("MODEL"))
         .arg(Arg::new("model-class").long("model-class").value_name("MODEL_CLASS"))
         .arg(Arg::new("base-url").long("base-url").value_name("URL"))
+        .arg(
+            Arg::new("thinking-level")
+                .long("thinking-level")
+                .value_name("LEVEL"),
+        )
         .arg(Arg::new("agent-class").long("agent-class").value_name("AGENT_CLASS"))
         .arg(
             Arg::new("environment-class")
@@ -106,6 +112,7 @@ pub fn parse_mini_args(args: &[OsString]) -> std::result::Result<MiniArgs, clap:
         model_name: matches.get_one::<String>("model").cloned(),
         model_class: matches.get_one::<String>("model-class").cloned(),
         base_url: matches.get_one::<String>("base-url").cloned(),
+        thinking_level: matches.get_one::<String>("thinking-level").cloned(),
         agent_class: matches.get_one::<String>("agent-class").cloned(),
         environment_class: matches.get_one::<String>("environment-class").cloned(),
         task: matches.get_one::<String>("task").cloned(),
@@ -263,6 +270,20 @@ pub(crate) fn parse_deterministic_config(value: &Value) -> Result<DeterministicM
     Ok(config)
 }
 
+fn parse_thinking_level(value: Option<&Value>) -> Result<Option<ThinkingLevel>> {
+    let Some(value) = value else {
+        return Ok(None);
+    };
+    let text = value
+        .as_str()
+        .context("model.thinking_level must be a string")?;
+    ThinkingLevel::parse(text).map(Some).with_context(|| {
+        format!(
+            "Unknown thinking level: {text} (available: off, minimal, low, medium, high, xhigh, max)"
+        )
+    })
+}
+
 pub(crate) fn parse_sextant_config(value: &Value) -> Result<SextantModelConfig> {
     let object = value
         .as_object()
@@ -313,6 +334,7 @@ pub(crate) fn parse_sextant_config(value: &Value) -> Result<SextantModelConfig> 
                 .and_then(Value::as_str)
                 .unwrap_or("litellm"),
         ),
+        thinking_level: parse_thinking_level(object.get("thinking_level"))?,
     })
 }
 
@@ -448,6 +470,7 @@ fn parse_provider_config(value: &Value, protocol: ProviderProtocol) -> Result<Pr
         api_key,
         pricing,
         cost_per_call: object.get("cost_per_call").and_then(Value::as_f64),
+        thinking_level: parse_thinking_level(object.get("thinking_level"))?,
     })
 }
 
@@ -1190,6 +1213,9 @@ pub async fn run_mini(args: MiniArgs) -> Result<()> {
     if let Some(base_url) = &args.base_url {
         model_overrides.insert("base_url".into(), json!(base_url));
     }
+    if let Some(thinking_level) = &args.thinking_level {
+        model_overrides.insert("thinking_level".into(), json!(thinking_level));
+    }
     if !model_overrides.is_empty() {
         overrides.insert("model".into(), Value::Object(model_overrides));
     }
@@ -1586,6 +1612,7 @@ pub(crate) fn run_hello_world_cli(args: &[OsString]) -> ExitCode {
     let mut task = None;
     let mut model = None;
     let mut base_url = None;
+    let mut thinking_level = None;
     let mut index = 0;
     while index < words.len() {
         match words[index].as_str() {
@@ -1601,6 +1628,10 @@ pub(crate) fn run_hello_world_cli(args: &[OsString]) -> ExitCode {
                 base_url = words.get(index + 1).cloned();
                 index += 2;
             }
+            "--thinking-level" => {
+                thinking_level = words.get(index + 1).cloned();
+                index += 2;
+            }
             _ => index += 1,
         }
     }
@@ -1610,6 +1641,7 @@ pub(crate) fn run_hello_world_cli(args: &[OsString]) -> ExitCode {
         model_name: model,
         model_class: None,
         base_url,
+        thinking_level,
         agent_class: Some("default".into()),
         environment_class: None,
         task: Some(task),

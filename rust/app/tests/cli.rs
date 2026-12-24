@@ -17,6 +17,8 @@ fn parses_short_and_long_options() {
         "litellm",
         "--base-url",
         "http://127.0.0.1:24080",
+        "--thinking-level",
+        "high",
         "--agent-class",
         "interactive",
         "--environment-class",
@@ -38,6 +40,7 @@ fn parses_short_and_long_options() {
     assert_eq!(parsed.model_name.as_deref(), Some("prime"));
     assert_eq!(parsed.model_class.as_deref(), Some("litellm"));
     assert_eq!(parsed.base_url.as_deref(), Some("http://127.0.0.1:24080"));
+    assert_eq!(parsed.thinking_level.as_deref(), Some("high"));
     assert_eq!(parsed.agent_class.as_deref(), Some("interactive"));
     assert_eq!(parsed.environment_class.as_deref(), Some("local"));
     assert_eq!(parsed.task.as_deref(), Some("Fix it"));
@@ -80,6 +83,7 @@ async fn non_local_environment_does_not_fall_back_to_local() {
         model_name: None,
         model_class: None,
         base_url: None,
+        thinking_level: None,
         agent_class: None,
         environment_class: None,
         task: Some("task".into()),
@@ -112,6 +116,7 @@ async fn run_mini_executes_deterministic_config_and_writes_trajectory() {
         model_name: None,
         model_class: None,
         base_url: None,
+        thinking_level: None,
         agent_class: None,
         environment_class: None,
         task: Some("Say hello".into()),
@@ -188,6 +193,7 @@ async fn base_url_override_reaches_sextant() {
         model_name: None,
         model_class: None,
         base_url: Some(server.uri()),
+        thinking_level: None,
         agent_class: None,
         environment_class: None,
         task: Some("task".into()),
@@ -257,6 +263,7 @@ async fn openai_model_class_uses_direct_provider() {
         model_name: None,
         model_class: None,
         base_url: Some(server.uri()),
+        thinking_level: Some("high".into()),
         agent_class: None,
         environment_class: None,
         task: Some("task".into()),
@@ -275,13 +282,15 @@ async fn openai_model_class_uses_direct_provider() {
             .iter()
             .all(|request| request.url.path() != "/admin/api/model-prices")
     );
-    assert!(
-        requests
-            .iter()
-            .any(|request| request.url.path() == "/v1/chat/completions")
-    );
+    let chat = requests
+        .iter()
+        .find(|request| request.url.path() == "/v1/chat/completions")
+        .unwrap();
+    let body: Value = serde_json::from_slice(&chat.body).unwrap();
+    assert_eq!(body["reasoning_effort"], "high");
     let value: Value = serde_json::from_str(&std::fs::read_to_string(output).unwrap()).unwrap();
     assert_eq!(value["info"]["config"]["model"]["protocol"], "openai");
+    assert_eq!(value["info"]["config"]["model"]["thinking_level"], "high");
     assert_eq!(value["info"]["exit_status"], "Submitted");
 }
 
@@ -320,6 +329,7 @@ async fn model_protocol_anthropic_uses_direct_messages_api() {
         model_name: None,
         model_class: None,
         base_url: Some(server.uri()),
+        thinking_level: None,
         agent_class: None,
         environment_class: None,
         task: Some("task".into()),

@@ -14,6 +14,79 @@ pub use provider::{ModelPricing, ProviderModel, ProviderModelConfig, ProviderPro
 pub use sextant::{CostTracking, SextantModel, SextantModelConfig};
 pub use stats::{ModelStats, SharedModelStats, shared_stats};
 
+/// Cross-protocol thinking/reasoning level, aligned with sextant's `off..max` scale.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ThinkingLevel {
+    Off,
+    Minimal,
+    Low,
+    Medium,
+    High,
+    Xhigh,
+    Max,
+}
+
+impl ThinkingLevel {
+    pub fn parse(value: &str) -> Option<Self> {
+        match value.trim().to_ascii_lowercase().as_str() {
+            "off" | "none" | "disabled" => Some(Self::Off),
+            "minimal" => Some(Self::Minimal),
+            "low" => Some(Self::Low),
+            "medium" => Some(Self::Medium),
+            "high" => Some(Self::High),
+            "xhigh" | "x-high" => Some(Self::Xhigh),
+            "max" => Some(Self::Max),
+            _ => None,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Off => "off",
+            Self::Minimal => "minimal",
+            Self::Low => "low",
+            Self::Medium => "medium",
+            Self::High => "high",
+            Self::Xhigh => "xhigh",
+            Self::Max => "max",
+        }
+    }
+
+    /// Sextant's Chat/Responses endpoints recognize the three standard effort strings.
+    pub fn sextant_effort(self) -> Option<&'static str> {
+        match self {
+            Self::Off => None,
+            Self::Minimal | Self::Low => Some("low"),
+            Self::Medium => Some("medium"),
+            Self::High | Self::Xhigh | Self::Max => Some("high"),
+        }
+    }
+
+    /// OpenAI Chat Completions `reasoning_effort`; high levels collapse to `high`.
+    pub fn openai_effort(self) -> Option<&'static str> {
+        match self {
+            Self::Off => None,
+            Self::Minimal => Some("minimal"),
+            Self::Low => Some("low"),
+            Self::Medium => Some("medium"),
+            Self::High | Self::Xhigh | Self::Max => Some("high"),
+        }
+    }
+
+    /// Anthropic extended-thinking budget, matching sextant's level table.
+    pub fn anthropic_budget(self) -> Option<u32> {
+        match self {
+            Self::Off => None,
+            Self::Minimal => Some(1024),
+            Self::Low => Some(4096),
+            Self::Medium => Some(8192),
+            Self::High => Some(16000),
+            Self::Xhigh => Some(32000),
+            Self::Max => Some(64000),
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ModelKind {
     Chat,

@@ -74,7 +74,8 @@ mini-swe-agent mini -c mini.yaml -c model.model_kwargs.temperature=0.5 -t "..." 
 | --- | --- |
 | `-m, --model` | 模型名（默认取 `MSWEA_MODEL_NAME`） |
 | `--model-class` | `litellm`、`litellm_textbased`、`litellm_response`、`openrouter*`、`portkey*`、`requesty`、`deterministic` 等（保留原别名） |
-| `--base-url` | sextant 服务地址，覆盖 `model.base_url` / `SEXTANT_BASE_URL` |
+| `--base-url` | sextant 或直连 provider 的服务地址，覆盖 `model.base_url` |
+| `--thinking-level` | 思考级别：`off`/`minimal`/`low`/`medium`/`high`/`xhigh`/`max` |
 | `--agent-class` | `default`（默认）或 `interactive` |
 | `--environment-class` | `local`、`docker`、`singularity`、`bubblewrap`、`contree`、`swerex_docker`、`swerex_modal` |
 | `-t, --task` | 任务描述 |
@@ -151,6 +152,31 @@ model:
 - 成本：优先使用响应中的 `usage.cost`（部分网关如 OpenRouter 提供）；否则用 `model.pricing`（每百万 token）或 `model.cost_per_call` 按 `usage` 计算；都没有时默认报错，设置 `cost_tracking: ignore_errors`（或 `MSWEA_COST_TRACKING=ignore_errors`）则按 0 继续。
 - 直连模式的 `context_window` 默认 `128000`，建议按模型实际值配置。
 - `deterministic` 模型离线可用，配置示例见仓库根目录 `reference/deterministic.yaml`。
+
+### 思考级别（thinking level）
+
+用 `model.thinking_level` 或 CLI `--thinking-level`（`mini`、`hello-world`、`swebench`、`swebench-single`、`programbench`）统一配置：
+
+```yaml
+model:
+  thinking_level: high   # off | minimal | low | medium | high | xhigh | max
+```
+
+不同协议自动映射：
+
+| 级别 | sextant Chat/Responses | 直连 OpenAI Chat | 直连 Anthropic Messages |
+| --- | --- | --- | --- |
+| `off` | 不发字段 | 不发字段 | 不发 `thinking` |
+| `minimal` | `low` | `minimal` | `budget_tokens: 1024` |
+| `low` | `low` | `low` | `budget_tokens: 4096` |
+| `medium` | `medium` | `medium` | `budget_tokens: 8192` |
+| `high` | `high` | `high` | `budget_tokens: 16000` |
+| `xhigh` | `high` | `high` | `budget_tokens: 32000` |
+| `max` | `high` | `high` | `budget_tokens: 64000` |
+
+- sextant：Chat 请求发送 `reasoning_effort`，Responses 请求发送 `reasoning: {effort: ...}`；sextant 再按后端协议转换（Anthropic 用 `budget_tokens`，OpenAI 用 `reasoning_effort`）。sextant 入站只识别 `low`/`medium`/`high`，所以 `minimal` 归到 `low`，`xhigh`/`max` 归到 `high`。
+- 直连 Anthropic：默认 `max_tokens` 自动设为 `budget_tokens + 4096`，避免 Anthropic 要求的 `max_tokens > budget_tokens`；如显式设置 `model_kwargs.max_tokens` 则以它为准。历史消息里的 `thinking` / `redacted_thinking` 块会按原顺序回传。
+- 原始覆盖：`model_kwargs` 中的 `reasoning_effort`、`reasoning`、`thinking` 仍会原样合并进请求体，并覆盖 `thinking_level` 的自动映射。
 
 ### 环境（`--environment-class`）
 

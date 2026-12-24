@@ -49,6 +49,7 @@ pub struct SwebenchArgs {
     pub model: Option<String>,
     pub model_class: Option<String>,
     pub base_url: Option<String>,
+    pub thinking_level: Option<String>,
     pub redo_existing: bool,
     pub config_spec: Vec<String>,
     pub environment_class: Option<String>,
@@ -81,6 +82,11 @@ pub fn swebench_command() -> Command {
         .arg(Arg::new("model").short('m').long("model"))
         .arg(Arg::new("model-class").long("model-class"))
         .arg(Arg::new("base-url").long("base-url").value_name("URL"))
+        .arg(
+            Arg::new("thinking-level")
+                .long("thinking-level")
+                .value_name("LEVEL"),
+        )
         .arg(
             Arg::new("redo-existing")
                 .long("redo-existing")
@@ -123,6 +129,7 @@ pub fn parse_swebench_args(args: &[OsString]) -> std::result::Result<SwebenchArg
         model: matches.get_one::<String>("model").cloned(),
         model_class: matches.get_one::<String>("model-class").cloned(),
         base_url: matches.get_one::<String>("base-url").cloned(),
+        thinking_level: matches.get_one::<String>("thinking-level").cloned(),
         redo_existing: matches.get_flag("redo-existing"),
         config_spec: matches
             .get_many::<String>("config")
@@ -140,6 +147,7 @@ pub struct SwebenchSingleArgs {
     pub model_name: Option<String>,
     pub model_class: Option<String>,
     pub base_url: Option<String>,
+    pub thinking_level: Option<String>,
     pub agent_class: Option<String>,
     pub environment_class: Option<String>,
     pub yolo: bool,
@@ -162,6 +170,11 @@ pub fn swebench_single_command() -> Command {
         .arg(Arg::new("model").short('m').long("model"))
         .arg(Arg::new("model-class").long("model-class"))
         .arg(Arg::new("base-url").long("base-url").value_name("URL"))
+        .arg(
+            Arg::new("thinking-level")
+                .long("thinking-level")
+                .value_name("LEVEL"),
+        )
         .arg(Arg::new("agent-class").long("agent-class"))
         .arg(Arg::new("environment-class").long("environment-class"))
         .arg(
@@ -215,6 +228,7 @@ pub fn parse_swebench_single_args(
         model_name: matches.get_one::<String>("model").cloned(),
         model_class: matches.get_one::<String>("model-class").cloned(),
         base_url: matches.get_one::<String>("base-url").cloned(),
+        thinking_level: matches.get_one::<String>("thinking-level").cloned(),
         agent_class: matches.get_one::<String>("agent-class").cloned(),
         environment_class: matches.get_one::<String>("environment-class").cloned(),
         yolo: matches.get_flag("yolo"),
@@ -241,6 +255,7 @@ pub struct ProgrambenchArgs {
     pub model: Option<String>,
     pub model_class: Option<String>,
     pub base_url: Option<String>,
+    pub thinking_level: Option<String>,
     pub redo_existing: bool,
     pub config_spec: Vec<String>,
     pub environment_class: Option<String>,
@@ -271,6 +286,11 @@ pub fn programbench_command() -> Command {
         .arg(Arg::new("model").short('m').long("model"))
         .arg(Arg::new("model-class").long("model-class"))
         .arg(Arg::new("base-url").long("base-url").value_name("URL"))
+        .arg(
+            Arg::new("thinking-level")
+                .long("thinking-level")
+                .value_name("LEVEL"),
+        )
         .arg(
             Arg::new("redo-existing")
                 .long("redo-existing")
@@ -307,6 +327,7 @@ pub fn parse_programbench_args(
         model: matches.get_one::<String>("model").cloned(),
         model_class: matches.get_one::<String>("model-class").cloned(),
         base_url: matches.get_one::<String>("base-url").cloned(),
+        thinking_level: matches.get_one::<String>("thinking-level").cloned(),
         redo_existing: matches.get_flag("redo-existing"),
         config_spec: matches
             .get_many::<String>("config")
@@ -614,6 +635,7 @@ pub async fn run_swebench(args: SwebenchArgs) -> Result<()> {
                 "model_name": non_empty(args.model.as_deref()),
                 "model_class": non_empty(args.model_class.as_deref()),
                 "base_url": non_empty(args.base_url.as_deref()),
+                "thinking_level": non_empty(args.thinking_level.as_deref()),
             },
         }),
     )?;
@@ -695,6 +717,7 @@ pub async fn run_swebench_single(args: SwebenchSingleArgs) -> Result<()> {
                 "model_class": non_empty(args.model_class.as_deref()),
                 "model_name": non_empty(args.model_name.as_deref()),
                 "base_url": non_empty(args.base_url.as_deref()),
+                "thinking_level": non_empty(args.thinking_level.as_deref()),
             },
             "environment": {
                 "environment_class": non_empty(args.environment_class.as_deref()),
@@ -993,6 +1016,7 @@ pub async fn run_programbench(args: ProgrambenchArgs) -> Result<()> {
             "model_name": non_empty(args.model.as_deref()),
             "model_class": non_empty(args.model_class.as_deref()),
             "base_url": non_empty(args.base_url.as_deref()),
+            "thinking_level": non_empty(args.thinking_level.as_deref()),
         },
     }));
     let config = recursive_merge(&configs);

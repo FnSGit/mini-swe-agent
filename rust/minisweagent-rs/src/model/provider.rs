@@ -2,7 +2,7 @@ use crate::model::actions::{
     actions_to_value, bash_tool, format_observation_messages, parse_toolcall_actions,
 };
 use crate::model::sextant::CostTracking;
-use crate::model::{Model, SharedModelStats};
+use crate::model::{Model, SharedModelStats, ThinkingLevel};
 use crate::trajectory::{JsonMap, Message};
 use anyhow::{Context, Result, bail};
 use async_trait::async_trait;
@@ -69,6 +69,7 @@ pub struct ProviderModelConfig {
     pub api_key: Option<String>,
     pub pricing: Option<ModelPricing>,
     pub cost_per_call: Option<f64>,
+    pub thinking_level: Option<ThinkingLevel>,
 }
 
 impl ProviderModelConfig {
@@ -86,6 +87,7 @@ impl ProviderModelConfig {
             api_key: None,
             pricing: None,
             cost_per_call: None,
+            thinking_level: None,
         }
     }
 }
@@ -179,10 +181,29 @@ impl ProviderModel {
                 if text_only {
                     body.insert("tool_choice".into(), Value::String("none".into()));
                 }
+                if let Some(level) = self.config.thinking_level
+                    && let Some(effort) = level.openai_effort()
+                {
+                    body.insert("reasoning_effort".into(), json!(effort));
+                }
             }
             ProviderProtocol::AnthropicMessages => {
                 let (system, api_messages) = anthropic_messages(messages)?;
-                body.insert("max_tokens".into(), json!(DEFAULT_ANTHROPIC_MAX_TOKENS));
+                let budget = self
+                    .config
+                    .thinking_level
+                    .and_then(ThinkingLevel::anthropic_budget);
+                // Anthropic requires max_tokens > budget_tokens when thinking is enabled.
+                let default_max_tokens = budget.map_or(DEFAULT_ANTHROPIC_MAX_TOKENS, |budget| {
+                    (u64::from(budget) + 4096).max(DEFAULT_ANTHROPIC_MAX_TOKENS)
+                });
+                body.insert("max_tokens".into(), json!(default_max_tokens));
+                if let Some(budget) = budget {
+                    body.insert(
+                        "thinking".into(),
+                        json!({"type": "enabled", "budget_tokens": budget}),
+                    );
+                }
                 if let Some(system) = system {
                     body.insert("system".into(), Value::String(system));
                 }
@@ -457,6 +478,22 @@ fn anthropic_messages(messages: &[Message]) -> Result<(Option<String>, Vec<Value
                     }));
                 }
                 let mut blocks = Vec::new();
+                // Anthropic requires prior thinking blocks to be sent back before other blocks.
+                if let Some(content) = message
+                    .extra
+                    .get("response")
+                    .and_then(|response| response.get("content"))
+                    .and_then(Value::as_array)
+                {
+                    for block in content {
+                        if matches!(
+                            block.get("type").and_then(Value::as_str),
+                            Some("thinking" | "redacted_thinking")
+                        ) {
+                            blocks.push(block.clone());
+                        }
+                    }
+                }
                 let text = content_text(&message.content);
                 if !text.is_empty() {
                     blocks.push(json!({"type": "text", "text": text}));
@@ -598,7 +635,8 @@ impl Model for ProviderModel {
                         },
                         "protocol": self.config.protocol.as_str(),
                         "pricing": pricing,
-                        "cost_per_call": self.config.cost_per_call
+                        "cost_per_call": self.config.cost_per_call,
+                        "thinking_level": self.config.thinking_level.map(|level| level.as_str())
                     },
                     "model_type": "minisweagent.models.litellm_model.LitellmModel"
                 }

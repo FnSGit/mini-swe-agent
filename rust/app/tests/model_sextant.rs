@@ -46,6 +46,7 @@ async fn model_for(server: &MockServer, cost_tracking: CostTracking) -> SextantM
             cost_tracking,
             admin_token: Some("secret".into()),
             model_kind: ModelKind::Chat,
+            thinking_level: None,
         },
         stats(),
     )
@@ -275,4 +276,66 @@ fn toolcall_parser_rejects_missing_or_unknown_tools() {
         })])
         .is_err()
     );
+}
+
+#[tokio::test]
+async fn thinking_level_is_sent_as_reasoning_effort_or_nested_reasoning() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .insert_header("x-sextant-provider", "p")
+                .insert_header("x-sextant-model", "m")
+                .set_body_json(chat_response()),
+        )
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/v1/responses"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .insert_header("x-sextant-provider", "p")
+                .insert_header("x-sextant-model", "m")
+                .set_body_json(json!({
+                    "output": [
+                        {"type": "message", "content": [{"type": "output_text", "text": "running"}]},
+                        {"type": "function_call", "call_id": "call_1", "name": "bash", "arguments": "{\"command\":\"pwd\"}"}
+                    ],
+                    "usage": {"input_tokens": 10, "output_tokens": 5}
+                })),
+        )
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/admin/api/model-prices"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(price_response("USD")))
+        .mount(&server)
+        .await;
+    let mut model = model_for(&server, CostTracking::Default).await;
+    model.set_thinking_level_for_test(Some(minisweagent_rs::model::ThinkingLevel::High));
+    model.query(&[], &json!({})).await.unwrap();
+    let requests = server.received_requests().await.unwrap();
+    let chat_body: serde_json::Value = serde_json::from_slice(
+        &requests
+            .iter()
+            .find(|request| request.url.path() == "/v1/chat/completions")
+            .unwrap()
+            .body,
+    )
+    .unwrap();
+    assert_eq!(chat_body["reasoning_effort"], "high");
+
+    model.set_model_kind_for_test(ModelKind::Responses);
+    model.query(&[], &json!({})).await.unwrap();
+    let requests = server.received_requests().await.unwrap();
+    let responses_body: serde_json::Value = serde_json::from_slice(
+        &requests
+            .iter()
+            .find(|request| request.url.path() == "/v1/responses")
+            .unwrap()
+            .body,
+    )
+    .unwrap();
+    assert_eq!(responses_body["reasoning"]["effort"], "high");
 }

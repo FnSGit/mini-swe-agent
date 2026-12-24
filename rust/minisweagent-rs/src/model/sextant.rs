@@ -25,6 +25,7 @@ pub struct SextantModelConfig {
     pub cost_tracking: CostTracking,
     pub admin_token: Option<String>,
     pub model_kind: crate::model::ModelKind,
+    pub thinking_level: Option<crate::model::ThinkingLevel>,
 }
 
 impl Default for SextantModelConfig {
@@ -37,6 +38,7 @@ impl Default for SextantModelConfig {
             cost_tracking: CostTracking::Default,
             admin_token: None,
             model_kind: crate::model::ModelKind::Chat,
+            thinking_level: None,
         }
     }
 }
@@ -109,6 +111,10 @@ impl SextantModel {
         self.config.model_kind = kind;
     }
 
+    pub fn set_thinking_level_for_test(&mut self, level: Option<crate::model::ThinkingLevel>) {
+        self.config.thinking_level = level;
+    }
+
     fn url(&self, path: &str) -> String {
         format!(
             "{}/{}",
@@ -143,6 +149,15 @@ impl SextantModel {
                 vec![bash_tool()]
             };
             body.insert("tools".into(), Value::Array(tools));
+        }
+        if let Some(level) = self.config.thinking_level
+            && let Some(effort) = level.sextant_effort()
+        {
+            if is_responses {
+                body.insert("reasoning".into(), json!({"effort": effort}));
+            } else {
+                body.insert("reasoning_effort".into(), json!(effort));
+            }
         }
         if let Some(extra) = self.config.model_kwargs.as_object() {
             for (key, value) in extra {
@@ -430,7 +445,8 @@ impl Model for SextantModel {
                         "cost_tracking": match self.config.cost_tracking {
                             CostTracking::Default => "default",
                             CostTracking::IgnoreErrors => "ignore_errors",
-                        }
+                        },
+                        "thinking_level": self.config.thinking_level.map(|level| level.as_str())
                     },
                     "model_type": "minisweagent.models.sextant.SextantModel"
                 }
