@@ -102,13 +102,54 @@ mini-swe-agent config edit
 - 非交互环境可设 `MSWEA_CONFIGURED=true`。
 - 常用环境变量：`MSWEA_MODEL_NAME`、`MSWEA_CONFIGURED`、`MSWEA_SILENT_STARTUP`、`MSWEA_COST_TRACKING`、`MSWEA_CONFIG_DIR`、`MSWEA_GLOBAL_COST_LIMIT`、`MSWEA_GLOBAL_CALL_LIMIT`。
 
-### 模型与 sextant
+### 模型：sextant（默认）与直连 provider
 
-- 非 `deterministic` 的模型类别（`litellm*`、`openrouter*`、`portkey*`、`requesty`）全部由 `SextantModel` 通过本地 sextant HTTP 服务调用：
-  - 默认地址 `http://127.0.0.1:24080`：chat 走 `/v1/chat/completions`，response 类走 `/v1/responses`。
-  - 覆盖地址（优先级从高到低）：CLI `--base-url`（`mini`、`hello-world`、`swebench`、`swebench-single`、`programbench`）→ 配置 `model.base_url` → 环境变量/全局 `.env` 的 `SEXTANT_BASE_URL`。
-  - 成本通过 `/admin/api/model-prices` 查询；`SEXTANT_ADMIN_TOKEN` 或 `LLM_PROXY_ADMIN_TOKEN` 用于鉴权；`model.cost_tracking: ignore_errors` 或 `MSWEA_COST_TRACKING=ignore_errors` 可忽略未知价格。
-  - 上下文窗口可用 `model.context_window` 指定。
+默认情况下，非 `deterministic` 的模型类别（`litellm*`、`openrouter*`、`portkey*`、`requesty`）由 `SextantModel` 通过本地 sextant HTTP 服务调用：
+
+- 默认地址 `http://127.0.0.1:24080`：chat 走 `/v1/chat/completions`，response 类走 `/v1/responses`。
+- 覆盖地址（优先级从高到低）：CLI `--base-url`（`mini`、`hello-world`、`swebench`、`swebench-single`、`programbench`）→ 配置 `model.base_url` → 环境变量/全局 `.env` 的 `SEXTANT_BASE_URL`。
+- 成本通过 `/admin/api/model-prices` 查询；`SEXTANT_ADMIN_TOKEN` 或 `LLM_PROXY_ADMIN_TOKEN` 用于鉴权；`model.cost_tracking: ignore_errors` 或 `MSWEA_COST_TRACKING=ignore_errors` 可忽略未知价格。
+- 上下文窗口可用 `model.context_window` 指定。
+
+**sextant 不是必须的**：可以显式直连 OpenAI 兼容协议（Chat Completions）或 Anthropic Messages 协议，Rust 进程直接向 provider 发 HTTP 请求，不经过 sextant。
+
+```yaml
+# OpenAI / OpenAI 兼容（OpenAI、vLLM、Ollama、OpenRouter 等）
+model:
+  model_class: openai          # 也可写 protocol: openai；openai_compatible/openai_chat 同义
+  model_name: gpt-4o           # openai/ 前缀会自动去掉；本地模型按实际名称填
+  base_url: https://api.openai.com/v1
+  # api_key: sk-...            # 省略时读 OPENAI_API_KEY（OpenRouter 读 OPENROUTER_API_KEY）
+  pricing:                     # 每百万 token，用于成本统计
+    input: 2.5
+    output: 10.0
+    cache: 1.25
+  context_window: 128000
+
+# Anthropic Messages
+model:
+  model_class: anthropic       # 也可写 protocol: anthropic；anthropic_messages 同义
+  model_name: claude-sonnet-4-5-20250929
+  base_url: https://api.anthropic.com
+  # api_key: sk-ant-...        # 省略时读 ANTHROPIC_API_KEY
+  cost_tracking: ignore_errors # 不配置 pricing 时忽略成本统计
+  context_window: 200000
+
+# 复用原版 litellm 本地模型写法（custom_llm_provider 触发直连）
+model:
+  model_class: litellm
+  model_name: my-local-model
+  model_kwargs:
+    custom_llm_provider: openai
+    api_base: http://localhost:8000/v1
+  cost_tracking: ignore_errors
+```
+
+- 选择规则：`model.protocol` 显式指定协议；或 `model_class` 为 `openai`/`openai_compatible`/`openai_chat`/`anthropic`/`anthropic_messages`；或 `model_kwargs.custom_llm_provider` 为 `openai`/`hosted_vllm`/`vllm`/`ollama`/`anthropic`。以上都没有时仍走 sextant（保持默认兼容）。
+- 鉴权：`model.api_key` 优先，其次按协议/模型名读取环境变量（`OPENAI_API_KEY`、`ANTHROPIC_API_KEY`、`OPENROUTER_API_KEY`/`OR_API_KEY`、`DEEPSEEK_API_KEY`、`GEMINI_API_KEY`、`GROQ_API_KEY`、`XAI_API_KEY`），最后回退 `LLM_API_KEY`；本地无鉴权端点可留空。
+- 地址：`model.base_url`（或 `--base-url`）优先；其次 `model_kwargs.api_base`；再次 `OPENAI_BASE_URL`/`OPENAI_API_BASE` 或 `ANTHROPIC_BASE_URL`；默认分别是 `https://api.openai.com/v1` 与 `https://api.anthropic.com`。
+- 成本：优先使用响应中的 `usage.cost`（部分网关如 OpenRouter 提供）；否则用 `model.pricing`（每百万 token）或 `model.cost_per_call` 按 `usage` 计算；都没有时默认报错，设置 `cost_tracking: ignore_errors`（或 `MSWEA_COST_TRACKING=ignore_errors`）则按 0 继续。
+- 直连模式的 `context_window` 默认 `128000`，建议按模型实际值配置。
 - `deterministic` 模型离线可用，配置示例见仓库根目录 `reference/deterministic.yaml`。
 
 ### 环境（`--environment-class`）
@@ -209,6 +250,7 @@ async fn main() -> anyhow::Result<()> {
 ## 已知限制
 
 - **Modal 自动创建 sandbox**：不支持。`SwerexModalEnvironment` 只连接预创建的 SWE-ReX endpoint（`host`）；未提供 `host` 时直接报错，原因见 `research/modal.md`。
+- **直连协议范围**：内置直连只实现 OpenAI Chat Completions 与 Anthropic Messages 两种协议（OpenAI Responses API 仍走 sextant）；不内置各 provider 的价格表，成本需通过 `model.pricing` 或 `cost_tracking: ignore_errors` 配置。
 - **Python import API**：不提供（ADR-001/009）；库调用方使用 Rust 公共 API。
 - **Hugging Face script 数据集**：不支持（ADR-008）。
 - **失败用例 stderr 文本**：退出码与成功输出逐字兼容；非零退出的 stderr 只保证非空，不复刻 Python Rich traceback（ADR-025）。

@@ -20,8 +20,9 @@ use crate::environment::swerex::{SwerexDockerConfig, SwerexDockerEnvironment};
 use crate::environment::{Environment, ExecOptions, ExecutionOutput};
 use crate::inspector;
 use crate::model::{
-    AnyModel, CostTracking, DeterministicModel, DeterministicModelConfig, SextantModel,
-    SextantModelConfig, model_kind_from_class, shared_stats,
+    AnyModel, CostTracking, DeterministicModel, DeterministicModelConfig, ModelPricing,
+    ProviderModel, ProviderModelConfig, ProviderProtocol, SextantModel, SextantModelConfig,
+    model_kind_from_class, shared_stats,
 };
 use crate::trajectory::Message;
 use anyhow::{Context, Result, bail};
@@ -313,6 +314,195 @@ pub(crate) fn parse_sextant_config(value: &Value) -> Result<SextantModelConfig> 
                 .unwrap_or("litellm"),
         ),
     })
+}
+
+fn non_empty_env(name: &str) -> Option<String> {
+    std::env::var(name).ok().filter(|value| !value.is_empty())
+}
+
+fn parse_model_pricing(value: &Value) -> Result<Option<ModelPricing>> {
+    let Some(object) = value.as_object() else {
+        return Ok(None);
+    };
+    let input = object
+        .get("input")
+        .and_then(Value::as_f64)
+        .context("model.pricing.input must be a number (USD per million tokens)")?;
+    let output = object
+        .get("output")
+        .and_then(Value::as_f64)
+        .context("model.pricing.output must be a number (USD per million tokens)")?;
+    let cache = object.get("cache").and_then(Value::as_f64).unwrap_or(0.0);
+    Ok(Some(ModelPricing {
+        input,
+        output,
+        cache,
+    }))
+}
+
+fn provider_api_key(
+    protocol: ProviderProtocol,
+    model_name: &str,
+    base_url: &str,
+    explicit: Option<&str>,
+) -> Option<String> {
+    if let Some(key) = explicit.filter(|key| !key.is_empty()) {
+        return Some(key.to_string());
+    }
+    let lower_model = model_name.to_ascii_lowercase();
+    let lower_base = base_url.to_ascii_lowercase();
+    let mut candidates: Vec<&str> = Vec::new();
+    if lower_base.contains("openrouter") || lower_model.starts_with("openrouter/") {
+        candidates.extend(["OPENROUTER_API_KEY", "OR_API_KEY"]);
+    }
+    match protocol {
+        ProviderProtocol::AnthropicMessages => candidates.push("ANTHROPIC_API_KEY"),
+        ProviderProtocol::OpenAiChat => {
+            if lower_model.starts_with("anthropic/")
+                || lower_model.contains("claude")
+                || lower_model.contains("sonnet")
+                || lower_model.contains("opus")
+            {
+                candidates.push("ANTHROPIC_API_KEY");
+            } else if lower_model.starts_with("deepseek/") {
+                candidates.push("DEEPSEEK_API_KEY");
+            } else if lower_model.starts_with("gemini/") {
+                candidates.push("GEMINI_API_KEY");
+            } else if lower_model.starts_with("groq/") {
+                candidates.push("GROQ_API_KEY");
+            } else if lower_model.starts_with("xai/") {
+                candidates.push("XAI_API_KEY");
+            } else {
+                candidates.push("OPENAI_API_KEY");
+            }
+        }
+    }
+    candidates.push("LLM_API_KEY");
+    candidates.into_iter().find_map(non_empty_env)
+}
+
+fn parse_provider_config(value: &Value, protocol: ProviderProtocol) -> Result<ProviderModelConfig> {
+    let object = value
+        .as_object()
+        .context("model config must be an object")?;
+    let model_name = object
+        .get("model_name")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_string();
+    let model_kwargs = object
+        .get("model_kwargs")
+        .cloned()
+        .unwrap_or_else(|| json!({}));
+    let env_base_url = match protocol {
+        ProviderProtocol::OpenAiChat => {
+            non_empty_env("OPENAI_BASE_URL").or_else(|| non_empty_env("OPENAI_API_BASE"))
+        }
+        ProviderProtocol::AnthropicMessages => non_empty_env("ANTHROPIC_BASE_URL"),
+    };
+    let base_url = object
+        .get("base_url")
+        .and_then(Value::as_str)
+        .filter(|value| !value.is_empty())
+        .map(str::to_string)
+        .or_else(|| {
+            model_kwargs
+                .get("api_base")
+                .or_else(|| model_kwargs.get("base_url"))
+                .and_then(Value::as_str)
+                .filter(|value| !value.is_empty())
+                .map(str::to_string)
+        })
+        .or(env_base_url)
+        .unwrap_or_else(|| ProviderModelConfig::new(protocol).base_url);
+    let cost_tracking = match object
+        .get("cost_tracking")
+        .and_then(Value::as_str)
+        .map(str::to_string)
+        .unwrap_or_else(|| std::env::var("MSWEA_COST_TRACKING").unwrap_or_default())
+        .as_str()
+    {
+        "ignore_errors" => CostTracking::IgnoreErrors,
+        _ => CostTracking::Default,
+    };
+    let explicit_api_key = object
+        .get("api_key")
+        .and_then(Value::as_str)
+        .or_else(|| model_kwargs.get("api_key").and_then(Value::as_str));
+    let api_key = provider_api_key(protocol, &model_name, &base_url, explicit_api_key);
+    let pricing = object
+        .get("pricing")
+        .map(parse_model_pricing)
+        .transpose()?
+        .flatten();
+    Ok(ProviderModelConfig {
+        protocol,
+        base_url,
+        model_name,
+        model_kwargs,
+        context_window: object
+            .get("context_window")
+            .and_then(Value::as_u64)
+            .map(|value| value as usize),
+        cost_tracking,
+        api_key,
+        pricing,
+        cost_per_call: object.get("cost_per_call").and_then(Value::as_f64),
+    })
+}
+
+/// Returns the direct-provider protocol when the config opts into one. Sextant stays the default
+/// for every legacy `model_class` alias that does not name a direct protocol.
+fn direct_protocol(model_config: &Value) -> Result<Option<ProviderProtocol>> {
+    let Some(object) = model_config.as_object() else {
+        return Ok(None);
+    };
+    if let Some(protocol) = object.get("protocol").and_then(Value::as_str) {
+        return match protocol.to_ascii_lowercase().as_str() {
+            "openai" | "openai_chat" | "openai-chat" | "chat_completions" | "openai_compatible" => {
+                Ok(Some(ProviderProtocol::OpenAiChat))
+            }
+            "anthropic" | "anthropic_messages" | "anthropic-messages" | "messages" => {
+                Ok(Some(ProviderProtocol::AnthropicMessages))
+            }
+            other => bail!("Unknown model protocol: {other} (available: openai, anthropic)"),
+        };
+    }
+    let model_class = object
+        .get("model_class")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    if matches!(
+        model_class.as_str(),
+        "openai" | "openai_compatible" | "openai_chat"
+    ) || model_class.ends_with(".openaimodel")
+        || model_class.ends_with(".openaichatmodel")
+    {
+        return Ok(Some(ProviderProtocol::OpenAiChat));
+    }
+    if matches!(model_class.as_str(), "anthropic" | "anthropic_messages")
+        || model_class.ends_with(".anthropicmodel")
+        || model_class.ends_with(".anthropicmessagesmodel")
+    {
+        return Ok(Some(ProviderProtocol::AnthropicMessages));
+    }
+    if let Some(provider) = object
+        .get("model_kwargs")
+        .and_then(|kwargs| kwargs.get("custom_llm_provider"))
+        .and_then(Value::as_str)
+    {
+        return match provider.to_ascii_lowercase().as_str() {
+            "openai" | "openai_like" | "openai-like" | "hosted_vllm" | "vllm" | "ollama"
+            | "openrouter" | "deepseek" | "gemini" | "groq" | "xai" | "together"
+            | "together_ai" | "fireworks" | "fireworks_ai" => {
+                Ok(Some(ProviderProtocol::OpenAiChat))
+            }
+            "anthropic" => Ok(Some(ProviderProtocol::AnthropicMessages)),
+            _ => Ok(None),
+        };
+    }
+    Ok(None)
 }
 
 fn read_task_from_stdin() -> Result<String> {
@@ -875,6 +1065,11 @@ fn model_class_known(spec: &str) -> bool {
             | "portkey_response"
             | "requesty"
             | "deterministic"
+            | "openai"
+            | "openai_compatible"
+            | "openai_chat"
+            | "anthropic"
+            | "anthropic_messages"
     ) || [
         ".litellmmodel",
         ".litellmtextbasedmodel",
@@ -886,6 +1081,10 @@ fn model_class_known(spec: &str) -> bool {
         ".portkeyresponseapimodel",
         ".requestymodel",
         ".deterministicmodel",
+        ".openaimodel",
+        ".openaichatmodel",
+        ".anthropicmodel",
+        ".anthropicmessagesmodel",
     ]
     .iter()
     .any(|suffix| lower.ends_with(suffix))
@@ -900,12 +1099,20 @@ pub(crate) fn build_model(model_config: &Value) -> Result<AnyModel> {
     if !model_class.is_empty() && !model_class_known(model_class) {
         bail!(
             "Unknown model class: {model_class} (resolved to {model_class}, available: litellm, litellm_textbased, litellm_response, openrouter, openrouter_textbased, openrouter_response, portkey, portkey_response, requesty, deterministic)"
+            "Unknown model class: {model_class} (resolved to {model_class}, available: litellm, litellm_textbased, litellm_response, openrouter, openrouter_textbased, openrouter_response, portkey, portkey_response, requesty, deterministic, openai, openai_compatible, openai_chat, anthropic, anthropic_messages)"
         );
     }
     if model_class == "deterministic" || model_class.ends_with(".DeterministicModel") {
         let mut config = parse_deterministic_config(model_config)?;
         config.model_name = model_name;
         Ok(AnyModel::Deterministic(DeterministicModel::new(config)?))
+    } else if let Some(protocol) = direct_protocol(model_config)? {
+        let mut config = parse_provider_config(model_config, protocol)?;
+        config.model_name = model_name;
+        Ok(AnyModel::Provider(ProviderModel::new(
+            config,
+            shared_stats(),
+        )?))
     } else {
         let mut config = parse_sextant_config(model_config)?;
         config.model_name = model_name;
