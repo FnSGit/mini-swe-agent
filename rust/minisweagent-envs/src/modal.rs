@@ -1,5 +1,5 @@
-use crate::environment::swerex::{SweRexConfig, SweRexEnvironment};
-use crate::environment::{Action, Environment, ExecOptions, ExecutionOutput};
+use crate::swerex::{SweRexConfig, SweRexEnvironment};
+use crate::{Action, Environment, ExecOptions, ExecutionOutput};
 use anyhow::{Result, bail};
 use async_trait::async_trait;
 use serde_json::{Value, json};

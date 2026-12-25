@@ -1,14 +1,11 @@
-use crate::model::SharedModelStats;
-use crate::model::actions::{
-    actions_from_tool_calls, actions_to_value, bash_tool_spec, parse_tool_calls,
-    tool_calls_to_value,
-};
-use crate::model::stream::{
+use crate::SharedModelStats;
+use crate::legacy::{actions_from_tool_calls, actions_to_value, bash_tool_spec};
+use crate::stream::{
     OpenAiChatAccumulator, ResponsesStreamAccumulator, consume_sse, is_event_stream,
 };
-use crate::trajectory::{JsonMap, Message};
 use anyhow::{Context, Result, bail};
 use async_trait::async_trait;
+use minisweagent_core::{JsonMap, Message, parse_tool_calls, tool_calls_to_value};
 use reqwest::header::HeaderMap;
 use serde_json::{Map, Value, json};
 use std::sync::Mutex;
@@ -28,8 +25,8 @@ pub struct SextantModelConfig {
     pub context_window: Option<usize>,
     pub cost_tracking: CostTracking,
     pub admin_token: Option<String>,
-    pub model_kind: crate::model::ModelKind,
-    pub thinking_level: Option<crate::model::ThinkingLevel>,
+    pub model_kind: crate::ModelKind,
+    pub thinking_level: Option<crate::ThinkingLevel>,
 }
 
 impl Default for SextantModelConfig {
@@ -41,7 +38,7 @@ impl Default for SextantModelConfig {
             context_window: None,
             cost_tracking: CostTracking::Default,
             admin_token: None,
-            model_kind: crate::model::ModelKind::Chat,
+            model_kind: crate::ModelKind::Chat,
             thinking_level: None,
         }
     }
@@ -111,11 +108,11 @@ impl SextantModel {
         &self.config
     }
 
-    pub fn set_model_kind_for_test(&mut self, kind: crate::model::ModelKind) {
+    pub fn set_model_kind_for_test(&mut self, kind: crate::ModelKind) {
         self.config.model_kind = kind;
     }
 
-    pub fn set_thinking_level_for_test(&mut self, level: Option<crate::model::ThinkingLevel>) {
+    pub fn set_thinking_level_for_test(&mut self, level: Option<crate::ThinkingLevel>) {
         self.config.thinking_level = level;
     }
 
@@ -150,13 +147,13 @@ impl SextantModel {
             "model".into(),
             Value::String(self.config.model_name.clone()),
         );
-        let is_responses = self.config.model_kind == crate::model::ModelKind::Responses;
+        let is_responses = self.config.model_kind == crate::ModelKind::Responses;
         let key = if is_responses { "input" } else { "messages" };
         body.insert(
             key.into(),
             Value::Array(messages.iter().map(Message::to_value).collect()),
         );
-        if self.config.model_kind != crate::model::ModelKind::Textbased {
+        if self.config.model_kind != crate::ModelKind::Textbased {
             let tool_specs = if tools.is_empty() {
                 vec![bash_tool_spec()]
             } else {
@@ -198,7 +195,7 @@ impl SextantModel {
         }
         if stream {
             body.insert("stream".into(), Value::Bool(true));
-            if self.config.model_kind != crate::model::ModelKind::Responses
+            if self.config.model_kind != crate::ModelKind::Responses
                 && !body.contains_key("stream_options")
             {
                 body.insert("stream_options".into(), json!({"include_usage": true}));
@@ -233,7 +230,7 @@ impl SextantModel {
         &self,
         path: &str,
         body: Value,
-        on_token: &mut dyn crate::model::stream::TokenSink,
+        on_token: &mut dyn crate::stream::TokenSink,
     ) -> Result<(HeaderMap, Value)> {
         let mut response = self
             .client
@@ -260,7 +257,7 @@ impl SextantModel {
                 .with_context(|| format!("sextant returned invalid JSON: {text}"))?;
             return Ok((headers, value));
         }
-        let response_value = if self.config.model_kind == crate::model::ModelKind::Responses {
+        let response_value = if self.config.model_kind == crate::ModelKind::Responses {
             let mut accumulator = ResponsesStreamAccumulator::default();
             consume_sse(&mut response, |_, data| {
                 Ok(accumulator.consume(data, on_token)?)
@@ -290,7 +287,7 @@ impl SextantModel {
     ) -> Result<Message> {
         let cost = self.calculate_cost(&response, &headers).await?;
         self.stats.lock().unwrap().record(cost)?;
-        let message_value = if self.config.model_kind == crate::model::ModelKind::Responses {
+        let message_value = if self.config.model_kind == crate::ModelKind::Responses {
             response_to_message(&response).to_value()
         } else {
             response
@@ -426,7 +423,7 @@ impl SextantModel {
 impl minisweagent_core::Model for SextantModel {
     async fn query(&self, messages: &[Message], kwargs: &Value) -> Result<Message> {
         let body = self.request_body(messages, kwargs, false, false);
-        let path = if self.config.model_kind == crate::model::ModelKind::Responses {
+        let path = if self.config.model_kind == crate::ModelKind::Responses {
             "/v1/responses"
         } else {
             "/v1/chat/completions"
@@ -442,7 +439,7 @@ impl minisweagent_core::Model for SextantModel {
         kwargs: &Value,
     ) -> Result<Message> {
         let body = self.request_body_with_tools(messages, tools, kwargs, false, false);
-        let path = if self.config.model_kind == crate::model::ModelKind::Responses {
+        let path = if self.config.model_kind == crate::ModelKind::Responses {
             "/v1/responses"
         } else {
             "/v1/chat/completions"
@@ -455,10 +452,10 @@ impl minisweagent_core::Model for SextantModel {
         &self,
         messages: &[Message],
         kwargs: &Value,
-        on_token: &mut dyn crate::model::stream::TokenSink,
+        on_token: &mut dyn crate::stream::TokenSink,
     ) -> Result<Message> {
         let body = self.request_body(messages, kwargs, false, true);
-        let path = if self.config.model_kind == crate::model::ModelKind::Responses {
+        let path = if self.config.model_kind == crate::ModelKind::Responses {
             "/v1/responses"
         } else {
             "/v1/chat/completions"
@@ -472,10 +469,10 @@ impl minisweagent_core::Model for SextantModel {
         messages: &[Message],
         tools: &[minisweagent_core::ToolSpec],
         kwargs: &Value,
-        on_token: &mut dyn crate::model::stream::TokenSink,
+        on_token: &mut dyn crate::stream::TokenSink,
     ) -> Result<Message> {
         let body = self.request_body_with_tools(messages, tools, kwargs, false, true);
-        let path = if self.config.model_kind == crate::model::ModelKind::Responses {
+        let path = if self.config.model_kind == crate::ModelKind::Responses {
             "/v1/responses"
         } else {
             "/v1/chat/completions"
@@ -486,7 +483,7 @@ impl minisweagent_core::Model for SextantModel {
 
     async fn query_text(&self, messages: &[Message]) -> Result<Message> {
         let body = self.request_body(messages, &json!({}), true, false);
-        let path = if self.config.model_kind == crate::model::ModelKind::Responses {
+        let path = if self.config.model_kind == crate::ModelKind::Responses {
             "/v1/responses"
         } else {
             "/v1/chat/completions"
@@ -494,7 +491,7 @@ impl minisweagent_core::Model for SextantModel {
         let (headers, response) = self.send(path, body).await?;
         let cost = self.calculate_cost(&response, &headers).await?;
         self.stats.lock().unwrap().record(cost)?;
-        let content = if self.config.model_kind == crate::model::ModelKind::Responses {
+        let content = if self.config.model_kind == crate::ModelKind::Responses {
             response_to_message(&response).content
         } else {
             response

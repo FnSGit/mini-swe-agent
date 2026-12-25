@@ -20,6 +20,8 @@ futures-util = "0.3"
 libc = "0.2"
 llm-stream = { git = "https://github.com/FnSGit/llm-stream.git", tag = "v0.1.0" }
 minisweagent-core = { path = "../minisweagent-core" }
+minisweagent-envs = { path = "../minisweagent-envs" }
+minisweagent-providers = { path = "../minisweagent-providers" }
 minijinja = "2"
 parquet = { version = "60", default-features = false, features = ["snap", "brotli", "flate2-zlib-rs", "lz4", "lz4_flex", "zstd"] }
 ratatui = "0.26"

@@ -1,4 +1,4 @@
-use crate::environment::ExecutionOutput;
+use crate::ExecutionOutput;
 use std::collections::BTreeMap;
 use std::io::Read;
 use std::path::Path;

@@ -69,6 +69,19 @@ impl Message {
     }
 }
 
+pub fn parse_tool_calls(values: &[Value]) -> Result<Vec<ToolCall>, FormatError> {
+    if values.is_empty() {
+        return Err(FormatError::new(
+            "No tool calls found in the response. Every response MUST include at least one tool call.",
+        ));
+    }
+    values.iter().map(ToolCall::from_value).collect()
+}
+
+pub fn tool_calls_to_value(tool_calls: &[ToolCall]) -> Value {
+    Value::Array(tool_calls.iter().map(ToolCall::to_value).collect())
+}
+
 #[derive(Clone, Debug)]
 pub struct ToolSpec {
     pub name: String,

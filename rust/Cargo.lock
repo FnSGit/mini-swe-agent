@@ -1287,6 +1287,35 @@ dependencies = [
 ]
 
 [[package]]
+name = "minisweagent-envs"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "base64 0.22.1",
+ "libc",
+ "minisweagent-core",
+ "reqwest",
+ "serde_json",
+ "tokio",
+ "url",
+ "uuid",
+ "wait-timeout",
+]
+
+[[package]]
+name = "minisweagent-providers"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "llm-stream",
+ "minisweagent-core",
+ "reqwest",
+ "serde_json",
+]
+
+[[package]]
 name = "minisweagent-rs"
 version = "3.1.0"
 dependencies = [
@@ -1300,6 +1329,8 @@ dependencies = [
  "llm-stream",
  "minijinja",
  "minisweagent-core",
+ "minisweagent-envs",
+ "minisweagent-providers",
  "parquet",
  "ratatui",
  "regex",

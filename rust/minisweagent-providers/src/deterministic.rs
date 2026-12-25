@@ -1,8 +1,8 @@
-use crate::model::actions::DEFAULT_OBSERVATION_TEMPLATE;
-use crate::model::{SharedModelStats, shared_stats};
-use crate::trajectory::{JsonMap, Message};
+use crate::legacy::DEFAULT_OBSERVATION_TEMPLATE;
+use crate::{SharedModelStats, shared_stats};
 use anyhow::{Result, bail};
 use async_trait::async_trait;
+use minisweagent_core::{JsonMap, Message};
 use serde_json::{Value, json};
 use std::sync::Mutex;
 
@@ -79,7 +79,7 @@ impl minisweagent_core::Model for DeterministicModel {
         &self,
         messages: &[Message],
         kwargs: &Value,
-        on_token: &mut dyn crate::model::stream::TokenSink,
+        on_token: &mut dyn crate::stream::TokenSink,
     ) -> Result<Message> {
         let message = self.query(messages, kwargs).await?;
         if let Some(text) = message.content.as_str() {

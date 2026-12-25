@@ -6,8 +6,7 @@ pub const AGENT_TYPE: &str = "minisweagent.agents.default.DefaultAgent";
 pub const INTERACTIVE_AGENT_TYPE: &str = "minisweagent.agents.interactive.InteractiveAgent";
 pub const DEFAULT_MODEL_TYPE: &str = "minisweagent.models.litellm_model.LitellmModel";
 pub const DETERMINISTIC_MODEL_TYPE: &str = "minisweagent.models.test_models.DeterministicModel";
-pub const LOCAL_ENVIRONMENT_TYPE: &str = "minisweagent.environments.local.LocalEnvironment";
-pub const DOCKER_ENVIRONMENT_TYPE: &str = "minisweagent.environments.docker.DockerEnvironment";
+pub use minisweagent_envs::{DOCKER_ENVIRONMENT_TYPE, LOCAL_ENVIRONMENT_TYPE};
 
 pub fn write_trajectory(path: &std::path::Path, value: &Value) -> Result<()> {
     if let Some(parent) = path.parent() {

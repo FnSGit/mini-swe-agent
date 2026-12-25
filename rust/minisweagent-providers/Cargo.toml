@@ -1,0 +1,15 @@
+[package]
+name = "minisweagent-providers"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.97"
+publish = false
+description = "LLM providers for mini-SWE-agent"
+
+[dependencies]
+anyhow = "1"
+async-trait = "0.1"
+llm-stream = { git = "https://github.com/FnSGit/llm-stream.git", tag = "v0.1.0" }
+minisweagent-core = { path = "../minisweagent-core" }
+reqwest = { version = "0.13", default-features = false, features = ["blocking", "json", "rustls"] }
+serde_json = { version = "1", features = ["preserve_order"] }

@@ -1,5 +1,6 @@
-use crate::environment::{Action, Environment, ExecOptions, ExecutionOutput, apply_submit_marker};
-use crate::trajectory::LOCAL_ENVIRONMENT_TYPE;
+use crate::{
+    Action, Environment, ExecOptions, ExecutionOutput, LOCAL_ENVIRONMENT_TYPE, apply_submit_marker,
+};
 use async_trait::async_trait;
 use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;

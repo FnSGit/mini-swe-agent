@@ -1,5 +1,5 @@
-use crate::environment::process::run_process;
-use crate::environment::{Action, Environment, ExecOptions, ExecutionOutput, apply_submit_marker};
+use crate::process::run_process;
+use crate::{Action, Environment, ExecOptions, ExecutionOutput, apply_submit_marker};
 use anyhow::{Result, bail};
 use async_trait::async_trait;
 use serde_json::{Value, json};
@@ -273,7 +273,7 @@ impl SwerexDockerEnvironment {
         let deadline = std::time::Instant::now() + config.container_timeout;
         while !inner.is_alive().await {
             if std::time::Instant::now() >= deadline {
-                let _ = crate::environment::process::command_for(&config.container_runtime)
+                let _ = crate::process::command_for(&config.container_runtime)
                     .args(["rm", "-f", &container_id])
                     .status();
                 bail!("SWE-ReX runtime did not become alive before timeout");
@@ -291,7 +291,7 @@ impl SwerexDockerEnvironment {
 impl Drop for SwerexDockerEnvironment {
     fn drop(&mut self) {
         if let Some(id) = &self.container_id {
-            let _ = crate::environment::process::command_for(&self.container_runtime)
+            let _ = crate::process::command_for(&self.container_runtime)
                 .args(["rm", "-f", id])
                 .stdout(std::process::Stdio::null())
                 .stderr(std::process::Stdio::null())

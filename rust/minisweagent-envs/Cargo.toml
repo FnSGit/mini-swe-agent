@@ -1,0 +1,20 @@
+[package]
+name = "minisweagent-envs"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.97"
+publish = false
+description = "Execution environments for mini-SWE-agent"
+
+[dependencies]
+anyhow = "1"
+async-trait = "0.1"
+base64 = "0.22"
+libc = "0.2"
+minisweagent-core = { path = "../minisweagent-core" }
+reqwest = { version = "0.13", default-features = false, features = ["blocking", "json", "rustls"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"] }
+url = "2"
+uuid = { version = "1", features = ["v4"] }
+wait-timeout = "0.2"

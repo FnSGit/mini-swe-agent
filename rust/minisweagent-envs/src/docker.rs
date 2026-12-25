@@ -1,6 +1,7 @@
-use crate::environment::process::run_process;
-use crate::environment::{Action, Environment, ExecOptions, ExecutionOutput, apply_submit_marker};
-use crate::trajectory::DOCKER_ENVIRONMENT_TYPE;
+use crate::process::run_process;
+use crate::{
+    Action, DOCKER_ENVIRONMENT_TYPE, Environment, ExecOptions, ExecutionOutput, apply_submit_marker,
+};
 use async_trait::async_trait;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -91,7 +92,7 @@ impl DockerEnvironment {
 
     pub fn cleanup(&self) {
         if let Some(id) = &self.container_id {
-            let _ = crate::environment::process::command_for(&self.config.executable)
+            let _ = crate::process::command_for(&self.config.executable)
                 .args(["rm", "-f", id])
                 .stdout(std::process::Stdio::null())
                 .stderr(std::process::Stdio::null())

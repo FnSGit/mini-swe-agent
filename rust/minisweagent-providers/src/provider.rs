@@ -1,15 +1,12 @@
-use crate::model::actions::{
-    actions_from_tool_calls, actions_to_value, bash_tool_spec, parse_tool_calls,
-    tool_calls_to_value,
-};
-use crate::model::sextant::CostTracking;
-use crate::model::stream::{
+use crate::legacy::{actions_from_tool_calls, actions_to_value, bash_tool_spec};
+use crate::sextant::CostTracking;
+use crate::stream::{
     AnthropicStreamAccumulator, OpenAiChatAccumulator, consume_sse, is_event_stream,
 };
-use crate::model::{SharedModelStats, ThinkingLevel};
-use crate::trajectory::{JsonMap, Message};
+use crate::{SharedModelStats, ThinkingLevel};
 use anyhow::{Context, Result, bail};
 use async_trait::async_trait;
+use minisweagent_core::{JsonMap, Message, parse_tool_calls, tool_calls_to_value};
 use reqwest::header::HeaderMap;
 use serde_json::{Map, Value, json};
 use std::time::SystemTime;
@@ -319,7 +316,7 @@ impl ProviderModel {
     async fn send_stream(
         &self,
         body: Value,
-        on_token: &mut dyn crate::model::stream::TokenSink,
+        on_token: &mut dyn crate::stream::TokenSink,
     ) -> Result<(HeaderMap, Value)> {
         let mut response = self
             .build_request(&body)
@@ -706,7 +703,7 @@ impl minisweagent_core::Model for ProviderModel {
         &self,
         messages: &[Message],
         kwargs: &Value,
-        on_token: &mut dyn crate::model::stream::TokenSink,
+        on_token: &mut dyn crate::stream::TokenSink,
     ) -> Result<Message> {
         let body = self.request_body(messages, kwargs, false, true)?;
         let (headers, response) = self.send_stream(body, on_token).await?;
@@ -718,7 +715,7 @@ impl minisweagent_core::Model for ProviderModel {
         messages: &[Message],
         tools: &[minisweagent_core::ToolSpec],
         kwargs: &Value,
-        on_token: &mut dyn crate::model::stream::TokenSink,
+        on_token: &mut dyn crate::stream::TokenSink,
     ) -> Result<Message> {
         let body = self.request_body_with_tools(messages, tools, kwargs, false, true)?;
         let (headers, response) = self.send_stream(body, on_token).await?;

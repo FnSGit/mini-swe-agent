@@ -24,4 +24,7 @@ pub use model::Model;
 pub use runtime::{AgentRuntime, ObservationFormatter, RunConfig};
 pub use stream::StreamSink;
 pub use template::TemplateRenderer;
-pub use tool::{Tool, ToolCall, ToolContext, ToolError, ToolRegistry, ToolResult, ToolSpec};
+pub use tool::{
+    Tool, ToolCall, ToolContext, ToolError, ToolRegistry, ToolResult, ToolSpec, parse_tool_calls,
+    tool_calls_to_value,
+};

@@ -4,110 +4,16 @@ use serde_json::Value;
 use std::sync::Arc;
 
 pub mod actions;
-pub mod deterministic;
-pub mod provider;
-pub mod sextant;
-pub mod stats;
 pub mod stream;
-
-pub use actions::{Action, FormatError, actions_to_value, bash_tool, parse_toolcall_actions};
-pub use deterministic::{DeterministicModel, DeterministicModelConfig};
-pub use provider::{ModelPricing, ProviderModel, ProviderModelConfig, ProviderProtocol};
-pub use sextant::{CostTracking, SextantModel, SextantModelConfig};
-pub use stats::{ModelStats, SharedModelStats, shared_stats};
-
-/// Cross-protocol thinking/reasoning level, aligned with sextant's `off..max` scale.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ThinkingLevel {
-    Off,
-    Minimal,
-    Low,
-    Medium,
-    High,
-    Xhigh,
-    Max,
-}
-
-impl ThinkingLevel {
-    pub fn parse(value: &str) -> Option<Self> {
-        match value.trim().to_ascii_lowercase().as_str() {
-            "off" | "none" | "disabled" => Some(Self::Off),
-            "minimal" => Some(Self::Minimal),
-            "low" => Some(Self::Low),
-            "medium" => Some(Self::Medium),
-            "high" => Some(Self::High),
-            "xhigh" | "x-high" => Some(Self::Xhigh),
-            "max" => Some(Self::Max),
-            _ => None,
-        }
-    }
-
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Off => "off",
-            Self::Minimal => "minimal",
-            Self::Low => "low",
-            Self::Medium => "medium",
-            Self::High => "high",
-            Self::Xhigh => "xhigh",
-            Self::Max => "max",
-        }
-    }
-
-    /// Sextant's Chat/Responses endpoints recognize the three standard effort strings.
-    pub fn sextant_effort(self) -> Option<&'static str> {
-        match self {
-            Self::Off => None,
-            Self::Minimal | Self::Low => Some("low"),
-            Self::Medium => Some("medium"),
-            Self::High | Self::Xhigh | Self::Max => Some("high"),
-        }
-    }
-
-    /// OpenAI Chat Completions `reasoning_effort`; high levels collapse to `high`.
-    pub fn openai_effort(self) -> Option<&'static str> {
-        match self {
-            Self::Off => None,
-            Self::Minimal => Some("minimal"),
-            Self::Low => Some("low"),
-            Self::Medium => Some("medium"),
-            Self::High | Self::Xhigh | Self::Max => Some("high"),
-        }
-    }
-
-    /// Anthropic adaptive thinking `output_config.effort`; `Minimal` maps up to `low`.
-    pub fn anthropic_effort(self) -> Option<&'static str> {
-        match self {
-            Self::Off => None,
-            Self::Minimal | Self::Low => Some("low"),
-            Self::Medium => Some("medium"),
-            Self::High => Some("high"),
-            Self::Xhigh => Some("xhigh"),
-            Self::Max => Some("max"),
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ModelKind {
-    Chat,
-    Responses,
-    Textbased,
-    Deterministic,
-}
-
-pub fn model_kind_from_class(spec: &str) -> ModelKind {
-    let lower = spec.to_ascii_lowercase();
-    if lower.contains("deterministic") {
-        ModelKind::Deterministic
-    } else if lower.contains("textbased") {
-        ModelKind::Textbased
-    } else if lower.contains("response") {
-        ModelKind::Responses
-    } else {
-        ModelKind::Chat
-    }
-}
+pub use actions::{
+    Action, FormatError, actions_from_tool_calls, actions_to_value, bash_tool, bash_tool_spec,
+    parse_tool_calls, parse_toolcall_actions, tool_calls_to_value,
+};
+pub use minisweagent_providers::{
+    CostTracking, DeterministicModel, DeterministicModelConfig, ModelKind, ModelPricing,
+    ModelStats, ProviderModel, ProviderModelConfig, ProviderProtocol, SextantModel,
+    SextantModelConfig, SharedModelStats, ThinkingLevel, model_kind_from_class, shared_stats,
+};
 
 /// Concrete model chosen from a config's `model_class`; lets callers pick a model at runtime
 /// without dynamic dispatch over the whole trait.
