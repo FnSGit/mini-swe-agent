@@ -1,10 +1,10 @@
 use crate::context::{
     ContextInput, ContextManager, ContextResult, estimate_context_tokens, preserved_prefix,
 };
-use crate::model::Model;
 use crate::trajectory::{JsonMap, Message};
 use anyhow::{Context, Result};
 use minijinja::{Environment, UndefinedBehavior};
+use minisweagent_core::Model;
 use serde_json::{Value, json};
 
 pub const DEFAULT_PROMPT_TEMPLATE: &str = "Your context window is almost full, so the conversation so far will be replaced by a summary that you write now.\nWrite a detailed summary that allows you to continue working on the task without repeating any work that has already been done. It should be detailed enough to answer specific questions about what you did, what you found out, and why.\n\nOrganize your summary into these sections:\n\n1. Task: what you were asked to do, including all requirements and constraints.\n2. Approach: your overall plan and how you have gone about it so far.\n3. Key decisions: important choices you made, alternatives you considered, and why you rejected them.\n4. Files: every file you created, modified, or inspected (with full paths) and what changed in each.\n5. Code details: relevant functions, classes, variables, and commands, and what they do.\n6. Important outputs: command outputs, test results, and other observations you will need later.\n7. Errors: problems you ran into and how you resolved them (or that they are still unresolved).\n8. Current state and next steps: where you are now, what remains to be done, and what to do next.\n\nRespond with the summary only. Do not call any tools.";

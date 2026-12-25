@@ -379,3 +379,63 @@ async fn anthropic_thinking_level_uses_adaptive_effort_and_preserves_thinking_bl
     assert_eq!(off_body["thinking"], json!({"type": "disabled"}));
     assert!(off_body.get("output_config").is_none());
 }
+#[tokio::test]
+async fn openai_chat_sends_registry_tools_and_accepts_non_bash_calls() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "choices": [{
+                "message": {
+                    "role": "assistant",
+                    "content": "",
+                    "tool_calls": [{
+                        "id": "call_echo",
+                        "type": "function",
+                        "function": {"name": "echo", "arguments": "{\"text\":\"hi\"}"}
+                    }]
+                },
+                "finish_reason": "tool_calls"
+            }],
+            "usage": {"prompt_tokens": 1, "completion_tokens": 1}
+        })))
+        .mount(&server)
+        .await;
+    let model = ProviderModel::new(
+        ProviderModelConfig {
+            protocol: ProviderProtocol::OpenAiChat,
+            base_url: format!("{}/v1", server.uri()),
+            model_name: "gpt-4o-mini".into(),
+            model_kwargs: json!({}),
+            context_window: Some(64000),
+            cost_tracking: CostTracking::IgnoreErrors,
+            api_key: None,
+            pricing: None,
+            cost_per_call: None,
+            thinking_level: None,
+        },
+        stats(),
+    )
+    .unwrap();
+    let message = model
+        .query_with_tools(
+            &[Message::new("user", json!("hi"))],
+            &[minisweagent_rs::ToolSpec {
+                name: "echo".into(),
+                description: "Echo text".into(),
+                input_schema: json!({
+                    "type": "object",
+                    "properties": {"text": {"type": "string"}},
+                    "required": ["text"]
+                }),
+            }],
+            &json!({}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(message.extra["tool_calls"][0]["function"]["name"], "echo");
+    assert_eq!(message.extra["actions"], json!([]));
+    let requests = server.received_requests().await.unwrap();
+    let body: Value = serde_json::from_slice(&requests[0].body).unwrap();
+    assert_eq!(body["tools"][0]["function"]["name"], "echo");
+}

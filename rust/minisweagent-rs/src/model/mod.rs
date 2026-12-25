@@ -1,6 +1,7 @@
 use crate::trajectory::Message;
 use async_trait::async_trait;
 use serde_json::Value;
+use std::sync::Arc;
 
 pub mod actions;
 pub mod deterministic;
@@ -127,20 +128,35 @@ impl AnyModel {
 }
 
 #[async_trait]
-impl Model for AnyModel {
+impl minisweagent_core::Model for AnyModel {
     async fn query(&self, messages: &[Message], kwargs: &Value) -> anyhow::Result<Message> {
         match self {
-            Self::Deterministic(model) => model.query(messages, kwargs).await,
-            Self::Provider(model) => model.query(messages, kwargs).await,
-            Self::Sextant(model) => model.query(messages, kwargs).await,
+            Self::Deterministic(model) => Model::query(model, messages, kwargs).await,
+            Self::Provider(model) => Model::query(model, messages, kwargs).await,
+            Self::Sextant(model) => Model::query(model, messages, kwargs).await,
+        }
+    }
+
+    async fn query_with_tools(
+        &self,
+        messages: &[Message],
+        tools: &[minisweagent_core::ToolSpec],
+        kwargs: &Value,
+    ) -> anyhow::Result<Message> {
+        match self {
+            Self::Deterministic(model) => {
+                Model::query_with_tools(model, messages, tools, kwargs).await
+            }
+            Self::Provider(model) => Model::query_with_tools(model, messages, tools, kwargs).await,
+            Self::Sextant(model) => Model::query_with_tools(model, messages, tools, kwargs).await,
         }
     }
 
     async fn query_text(&self, messages: &[Message]) -> anyhow::Result<Message> {
         match self {
-            Self::Deterministic(model) => model.query_text(messages).await,
-            Self::Provider(model) => model.query_text(messages).await,
-            Self::Sextant(model) => model.query_text(messages).await,
+            Self::Deterministic(model) => Model::query_text(model, messages).await,
+            Self::Provider(model) => Model::query_text(model, messages).await,
+            Self::Sextant(model) => Model::query_text(model, messages).await,
         }
     }
 
@@ -151,9 +167,31 @@ impl Model for AnyModel {
         on_token: &mut dyn crate::model::stream::TokenSink,
     ) -> anyhow::Result<Message> {
         match self {
-            Self::Deterministic(model) => model.query_stream(messages, kwargs, on_token).await,
-            Self::Provider(model) => model.query_stream(messages, kwargs, on_token).await,
-            Self::Sextant(model) => model.query_stream(messages, kwargs, on_token).await,
+            Self::Deterministic(model) => {
+                Model::query_stream(model, messages, kwargs, on_token).await
+            }
+            Self::Provider(model) => Model::query_stream(model, messages, kwargs, on_token).await,
+            Self::Sextant(model) => Model::query_stream(model, messages, kwargs, on_token).await,
+        }
+    }
+
+    async fn query_stream_with_tools(
+        &self,
+        messages: &[Message],
+        tools: &[minisweagent_core::ToolSpec],
+        kwargs: &Value,
+        on_token: &mut dyn crate::model::stream::TokenSink,
+    ) -> anyhow::Result<Message> {
+        match self {
+            Self::Deterministic(model) => {
+                Model::query_stream_with_tools(model, messages, tools, kwargs, on_token).await
+            }
+            Self::Provider(model) => {
+                Model::query_stream_with_tools(model, messages, tools, kwargs, on_token).await
+            }
+            Self::Sextant(model) => {
+                Model::query_stream_with_tools(model, messages, tools, kwargs, on_token).await
+            }
         }
     }
 
@@ -164,72 +202,62 @@ impl Model for AnyModel {
         extra: crate::trajectory::JsonMap,
     ) -> Message {
         match self {
-            Self::Deterministic(model) => model.format_message(role, content, extra),
-            Self::Provider(model) => model.format_message(role, content, extra),
-            Self::Sextant(model) => model.format_message(role, content, extra),
-        }
-    }
-
-    fn format_observation_messages(
-        &self,
-        message: &Message,
-        outputs: &[Value],
-        template_vars: &Value,
-    ) -> Vec<Message> {
-        match self {
-            Self::Deterministic(model) => {
-                model.format_observation_messages(message, outputs, template_vars)
-            }
-            Self::Provider(model) => {
-                model.format_observation_messages(message, outputs, template_vars)
-            }
-            Self::Sextant(model) => {
-                model.format_observation_messages(message, outputs, template_vars)
-            }
+            Self::Deterministic(model) => Model::format_message(model, role, content, extra),
+            Self::Provider(model) => Model::format_message(model, role, content, extra),
+            Self::Sextant(model) => Model::format_message(model, role, content, extra),
         }
     }
 
     fn context_window(&self) -> usize {
         match self {
-            Self::Deterministic(model) => model.context_window(),
-            Self::Provider(model) => model.context_window(),
-            Self::Sextant(model) => model.context_window(),
+            Self::Deterministic(model) => Model::context_window(model),
+            Self::Provider(model) => Model::context_window(model),
+            Self::Sextant(model) => Model::context_window(model),
         }
     }
 
     async fn resolve_context_window(&self) -> anyhow::Result<usize> {
         match self {
-            Self::Deterministic(model) => model.resolve_context_window().await,
-            Self::Provider(model) => model.resolve_context_window().await,
-            Self::Sextant(model) => model.resolve_context_window().await,
+            Self::Deterministic(model) => Model::resolve_context_window(model).await,
+            Self::Provider(model) => Model::resolve_context_window(model).await,
+            Self::Sextant(model) => Model::resolve_context_window(model).await,
         }
     }
 
     fn get_template_vars(&self) -> Value {
         match self {
-            Self::Deterministic(model) => model.get_template_vars(),
-            Self::Provider(model) => model.get_template_vars(),
-            Self::Sextant(model) => model.get_template_vars(),
+            Self::Deterministic(model) => Model::get_template_vars(model),
+            Self::Provider(model) => Model::get_template_vars(model),
+            Self::Sextant(model) => Model::get_template_vars(model),
         }
     }
 
     fn serialize(&self) -> Value {
         match self {
-            Self::Deterministic(model) => model.serialize(),
-            Self::Provider(model) => model.serialize(),
-            Self::Sextant(model) => model.serialize(),
+            Self::Deterministic(model) => Model::serialize(model),
+            Self::Provider(model) => Model::serialize(model),
+            Self::Sextant(model) => Model::serialize(model),
         }
     }
 }
 
+/// Compatibility model contract used by the existing CLI and custom test models.
 #[async_trait]
 pub trait Model: Send + Sync {
     async fn query(&self, messages: &[Message], kwargs: &Value) -> anyhow::Result<Message>;
 
+    async fn query_with_tools(
+        &self,
+        messages: &[Message],
+        tools: &[minisweagent_core::ToolSpec],
+        kwargs: &Value,
+    ) -> anyhow::Result<Message> {
+        let _ = tools;
+        self.query(messages, kwargs).await
+    }
+
     async fn query_text(&self, messages: &[Message]) -> anyhow::Result<Message>;
 
-    /// Sends one model request and forwards visible text deltas to `on_token` as they arrive.
-    /// Models without a streaming protocol fall back to `query` and emit the final text once.
     async fn query_stream(
         &self,
         messages: &[Message],
@@ -243,6 +271,17 @@ pub trait Model: Send + Sync {
             on_token.on_token(text);
         }
         Ok(message)
+    }
+
+    async fn query_stream_with_tools(
+        &self,
+        messages: &[Message],
+        tools: &[minisweagent_core::ToolSpec],
+        kwargs: &Value,
+        on_token: &mut dyn crate::model::stream::TokenSink,
+    ) -> anyhow::Result<Message> {
+        let _ = tools;
+        self.query_stream(messages, kwargs, on_token).await
     }
 
     fn format_message(
@@ -259,7 +298,19 @@ pub trait Model: Send + Sync {
         message: &Message,
         outputs: &[Value],
         template_vars: &Value,
-    ) -> Vec<Message>;
+    ) -> Vec<Message> {
+        let vars =
+            crate::config::recursive_merge(&[self.get_template_vars(), template_vars.clone()]);
+        let template = vars
+            .get("observation_template")
+            .or_else(|| {
+                vars.get("model_kwargs")
+                    .and_then(|value| value.get("observation_template"))
+            })
+            .and_then(Value::as_str)
+            .unwrap_or(actions::DEFAULT_OBSERVATION_TEMPLATE);
+        actions::format_observation_messages(message, outputs, template, &vars)
+    }
 
     fn context_window(&self) -> usize;
 
@@ -270,4 +321,140 @@ pub trait Model: Send + Sync {
     fn get_template_vars(&self) -> Value;
 
     fn serialize(&self) -> Value;
+}
+
+macro_rules! impl_legacy_model {
+    ($ty:ty) => {
+        #[async_trait]
+        impl Model for $ty {
+            async fn query(&self, messages: &[Message], kwargs: &Value) -> anyhow::Result<Message> {
+                <$ty as minisweagent_core::Model>::query(self, messages, kwargs).await
+            }
+
+            async fn query_with_tools(
+                &self,
+                messages: &[Message],
+                tools: &[minisweagent_core::ToolSpec],
+                kwargs: &Value,
+            ) -> anyhow::Result<Message> {
+                <$ty as minisweagent_core::Model>::query_with_tools(self, messages, tools, kwargs)
+                    .await
+            }
+
+            async fn query_text(&self, messages: &[Message]) -> anyhow::Result<Message> {
+                <$ty as minisweagent_core::Model>::query_text(self, messages).await
+            }
+
+            async fn query_stream(
+                &self,
+                messages: &[Message],
+                kwargs: &Value,
+                on_token: &mut dyn crate::model::stream::TokenSink,
+            ) -> anyhow::Result<Message> {
+                <$ty as minisweagent_core::Model>::query_stream(self, messages, kwargs, on_token)
+                    .await
+            }
+
+            async fn query_stream_with_tools(
+                &self,
+                messages: &[Message],
+                tools: &[minisweagent_core::ToolSpec],
+                kwargs: &Value,
+                on_token: &mut dyn crate::model::stream::TokenSink,
+            ) -> anyhow::Result<Message> {
+                <$ty as minisweagent_core::Model>::query_stream_with_tools(
+                    self, messages, tools, kwargs, on_token,
+                )
+                .await
+            }
+
+            fn context_window(&self) -> usize {
+                <$ty as minisweagent_core::Model>::context_window(self)
+            }
+
+            async fn resolve_context_window(&self) -> anyhow::Result<usize> {
+                <$ty as minisweagent_core::Model>::resolve_context_window(self).await
+            }
+
+            fn get_template_vars(&self) -> Value {
+                <$ty as minisweagent_core::Model>::get_template_vars(self)
+            }
+
+            fn serialize(&self) -> Value {
+                <$ty as minisweagent_core::Model>::serialize(self)
+            }
+        }
+    };
+}
+
+impl_legacy_model!(AnyModel);
+impl_legacy_model!(DeterministicModel);
+impl_legacy_model!(ProviderModel);
+impl_legacy_model!(SextantModel);
+
+pub struct LegacyModelAdapter<M> {
+    inner: Arc<M>,
+}
+
+impl<M> LegacyModelAdapter<M> {
+    pub fn new(inner: Arc<M>) -> Self {
+        Self { inner }
+    }
+}
+
+#[async_trait]
+impl<M: Model> minisweagent_core::Model for LegacyModelAdapter<M> {
+    async fn query(&self, messages: &[Message], kwargs: &Value) -> anyhow::Result<Message> {
+        self.inner.query(messages, kwargs).await
+    }
+
+    async fn query_with_tools(
+        &self,
+        messages: &[Message],
+        tools: &[minisweagent_core::ToolSpec],
+        kwargs: &Value,
+    ) -> anyhow::Result<Message> {
+        self.inner.query_with_tools(messages, tools, kwargs).await
+    }
+
+    async fn query_text(&self, messages: &[Message]) -> anyhow::Result<Message> {
+        self.inner.query_text(messages).await
+    }
+
+    async fn query_stream(
+        &self,
+        messages: &[Message],
+        kwargs: &Value,
+        on_token: &mut dyn crate::model::stream::TokenSink,
+    ) -> anyhow::Result<Message> {
+        self.inner.query_stream(messages, kwargs, on_token).await
+    }
+
+    async fn query_stream_with_tools(
+        &self,
+        messages: &[Message],
+        tools: &[minisweagent_core::ToolSpec],
+        kwargs: &Value,
+        on_token: &mut dyn crate::model::stream::TokenSink,
+    ) -> anyhow::Result<Message> {
+        self.inner
+            .query_stream_with_tools(messages, tools, kwargs, on_token)
+            .await
+    }
+
+    fn context_window(&self) -> usize {
+        self.inner.context_window()
+    }
+
+    async fn resolve_context_window(&self) -> anyhow::Result<usize> {
+        self.inner.resolve_context_window().await
+    }
+
+    fn get_template_vars(&self) -> Value {
+        self.inner.get_template_vars()
+    }
+
+    fn serialize(&self) -> Value {
+        self.inner.serialize()
+    }
 }

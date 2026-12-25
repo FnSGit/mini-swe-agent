@@ -4,9 +4,10 @@ pub mod truncate;
 
 pub use truncate::find_truncation_start;
 
-use crate::model::Model;
-use crate::trajectory::Message;
 use anyhow::Result;
+use async_trait::async_trait;
+pub use minisweagent_core::{ContextInput, ContextResult};
+use minisweagent_core::{ContextPolicy, Message, Model};
 use serde_json::{Value, json};
 
 pub const N_PRESERVED_MESSAGES: usize = 2;
@@ -37,33 +38,6 @@ impl Default for ContextConfig {
             keep_ratio: 0.5,
             prompt_template: compact::DEFAULT_PROMPT_TEMPLATE.into(),
             summary_template: compact::DEFAULT_SUMMARY_TEMPLATE.into(),
-        }
-    }
-}
-
-pub struct ContextInput<'a> {
-    pub messages: &'a [Message],
-    pub context_window: usize,
-    pub template_vars: &'a Value,
-}
-
-#[derive(Clone, Debug)]
-pub struct ContextResult {
-    pub messages: Vec<Message>,
-    pub new_message: Option<Message>,
-    pub summary_response: Option<Message>,
-    pub truncated: bool,
-    pub compacted: bool,
-}
-
-impl ContextResult {
-    pub fn unchanged(messages: Vec<Message>) -> Self {
-        Self {
-            messages,
-            new_message: None,
-            summary_response: None,
-            truncated: false,
-            compacted: false,
         }
     }
 }
@@ -111,6 +85,21 @@ impl ContextManager {
                 "info": {"context": {"start": self.start, "n_compactions": self.n_compactions}}
             }),
         }
+    }
+}
+
+#[async_trait]
+impl ContextPolicy for ContextManager {
+    async fn prepare(
+        &mut self,
+        input: ContextInput<'_>,
+        model: &dyn Model,
+    ) -> Result<ContextResult> {
+        ContextManager::prepare(self, input, model).await
+    }
+
+    fn serialize(&self) -> Value {
+        ContextManager::serialize(self)
     }
 }
 

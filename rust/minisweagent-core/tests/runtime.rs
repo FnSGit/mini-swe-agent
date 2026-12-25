@@ -1,0 +1,348 @@
+use async_trait::async_trait;
+use minisweagent_core::{
+    AgentEvent, AgentRuntime, CancelToken, ContextInput, ContextPolicy, ContextResult, Environment,
+    EventSink, ExecOptions, ExecutionOutput, Message, Model, RunConfig, RunLimits, StandardLimits,
+    Tool, ToolCall, ToolContext, ToolError, ToolRegistry, ToolResult, ToolSpec,
+};
+use serde_json::{Value, json};
+use std::sync::{Arc, Mutex};
+
+struct EchoTool;
+
+#[async_trait]
+impl Tool for EchoTool {
+    fn spec(&self) -> ToolSpec {
+        ToolSpec {
+            name: "echo".into(),
+            description: "Echo text".into(),
+            input_schema: json!({
+                "type": "object",
+                "properties": {"text": {"type": "string"}},
+                "required": ["text"]
+            }),
+        }
+    }
+
+    async fn execute(&self, call: &ToolCall, _ctx: &ToolContext) -> Result<ToolResult, ToolError> {
+        Ok(ToolResult {
+            output: call.arguments["text"].as_str().unwrap_or_default().into(),
+            returncode: 0,
+            exception_info: String::new(),
+            submitted: None,
+            metadata: json!({}),
+        })
+    }
+}
+
+struct UnusedEnvironment;
+
+#[async_trait]
+impl Environment for UnusedEnvironment {
+    async fn execute(
+        &self,
+        _action: &minisweagent_core::Action,
+        _options: &ExecOptions,
+    ) -> ExecutionOutput {
+        ExecutionOutput::failure("unused".into(), "unused".into(), "Unused", "unused".into())
+    }
+
+    fn get_template_vars(&self) -> Value {
+        json!({})
+    }
+
+    fn serialize(&self) -> Value {
+        json!({})
+    }
+}
+
+struct TwoStepModel {
+    calls: Mutex<u32>,
+}
+
+#[async_trait]
+impl Model for TwoStepModel {
+    async fn query(&self, _messages: &[Message], _kwargs: &Value) -> anyhow::Result<Message> {
+        let mut calls = self.calls.lock().unwrap();
+        *calls += 1;
+        if *calls == 1 {
+            let mut extra = serde_json::Map::new();
+            extra.insert(
+                "tool_calls".into(),
+                json!([{
+                    "id": "call_1",
+                    "function": {"name": "echo", "arguments": "{\"text\":\"hello\"}"}
+                }]),
+            );
+            Ok(Message::new("assistant", json!("")).with_extra(extra))
+        } else {
+            let mut extra = serde_json::Map::new();
+            extra.insert("exit_status".into(), json!("EndTurn"));
+            extra.insert("submission".into(), json!(""));
+            Ok(Message::new("exit", json!("done")).with_extra(extra))
+        }
+    }
+
+    async fn query_text(&self, _messages: &[Message]) -> anyhow::Result<Message> {
+        Ok(Message::new("assistant", json!("summary")))
+    }
+
+    fn context_window(&self) -> usize {
+        128_000
+    }
+
+    fn get_template_vars(&self) -> Value {
+        json!({})
+    }
+
+    fn serialize(&self) -> Value {
+        json!({})
+    }
+}
+
+struct FullContext;
+
+#[async_trait]
+impl ContextPolicy for FullContext {
+    async fn prepare(
+        &mut self,
+        input: ContextInput<'_>,
+        _model: &dyn Model,
+    ) -> anyhow::Result<ContextResult> {
+        Ok(ContextResult::unchanged(input.messages.to_vec()))
+    }
+
+    fn serialize(&self) -> Value {
+        json!({})
+    }
+}
+
+struct PlainRenderer;
+
+impl minisweagent_core::TemplateRenderer for PlainRenderer {
+    fn render(&self, template: &str, _vars: &Value) -> anyhow::Result<String> {
+        Ok(template.to_string())
+    }
+}
+
+struct PlainFormatter;
+
+impl minisweagent_core::ObservationFormatter for PlainFormatter {
+    fn format(
+        &self,
+        _message: &Message,
+        results: &[minisweagent_core::ToolResult],
+        _vars: &Value,
+    ) -> Vec<Message> {
+        results
+            .iter()
+            .map(|result| Message::new("user", json!(result.output.clone())))
+            .collect()
+    }
+}
+
+#[derive(Default)]
+struct RecordingEvents(Mutex<Vec<AgentEvent>>);
+
+impl EventSink for RecordingEvents {
+    fn on_event(&self, event: &AgentEvent) {
+        self.0.lock().unwrap().push(event.clone());
+    }
+}
+
+fn runtime_with(
+    model: Arc<dyn Model>,
+    tools: ToolRegistry,
+    limits: Box<dyn RunLimits>,
+    cancel: CancelToken,
+    events: Arc<dyn EventSink>,
+) -> AgentRuntime {
+    AgentRuntime::builder(model, Arc::new(UnusedEnvironment))
+        .tools(tools)
+        .context(Box::new(FullContext))
+        .limits(limits)
+        .events(events)
+        .renderer(Arc::new(PlainRenderer))
+        .formatter(Arc::new(PlainFormatter))
+        .config(RunConfig::default())
+        .cancel(cancel)
+        .build()
+        .unwrap()
+}
+
+#[tokio::test]
+async fn runtime_executes_non_bash_tool_and_emits_lifecycle_events() {
+    let events = Arc::new(RecordingEvents::default());
+    let mut tools = ToolRegistry::new();
+    tools.register(EchoTool);
+    let mut runtime = AgentRuntime::builder(
+        Arc::new(TwoStepModel {
+            calls: Mutex::new(0),
+        }),
+        Arc::new(UnusedEnvironment),
+    )
+    .tools(tools)
+    .context(Box::new(FullContext))
+    .limits(Box::new(StandardLimits::default()))
+    .events(events.clone())
+    .renderer(Arc::new(PlainRenderer))
+    .formatter(Arc::new(PlainFormatter))
+    .config(RunConfig::default())
+    .cancel(CancelToken::default())
+    .build()
+    .unwrap();
+    runtime.set_stream_sink(Box::new(|_: &str| {}));
+    let outcome = runtime.run("task", json!({})).await.unwrap();
+    assert_eq!(outcome["exit_status"], "EndTurn");
+    assert!(
+        runtime
+            .messages
+            .iter()
+            .any(|message| message.content == json!("hello"))
+    );
+    let recorded = events.0.lock().unwrap();
+    assert!(
+        recorded
+            .iter()
+            .any(|event| matches!(event, AgentEvent::ToolCallStarted { .. }))
+    );
+    assert!(
+        recorded
+            .iter()
+            .any(|event| matches!(event, AgentEvent::ToolResult { .. }))
+    );
+    assert!(
+        recorded
+            .iter()
+            .any(|event| matches!(event, AgentEvent::RunFinished { .. }))
+    );
+}
+struct LoopModel;
+
+#[async_trait]
+impl Model for LoopModel {
+    async fn query(&self, _messages: &[Message], _kwargs: &Value) -> anyhow::Result<Message> {
+        Ok(Message::new("assistant", json!("working")))
+    }
+
+    async fn query_text(&self, _messages: &[Message]) -> anyhow::Result<Message> {
+        Ok(Message::new("assistant", json!("summary")))
+    }
+
+    fn context_window(&self) -> usize {
+        128_000
+    }
+
+    fn get_template_vars(&self) -> Value {
+        json!({})
+    }
+
+    fn serialize(&self) -> Value {
+        json!({})
+    }
+}
+
+struct FormatErrorModel;
+
+#[async_trait]
+impl Model for FormatErrorModel {
+    async fn query(&self, _messages: &[Message], _kwargs: &Value) -> anyhow::Result<Message> {
+        Err(minisweagent_core::FormatError::new("bad tool call").into())
+    }
+
+    async fn query_text(&self, _messages: &[Message]) -> anyhow::Result<Message> {
+        Ok(Message::new("assistant", json!("summary")))
+    }
+
+    fn context_window(&self) -> usize {
+        128_000
+    }
+
+    fn get_template_vars(&self) -> Value {
+        json!({})
+    }
+
+    fn serialize(&self) -> Value {
+        json!({})
+    }
+}
+
+#[tokio::test]
+async fn cancellation_stops_before_the_first_model_request() {
+    let events = Arc::new(RecordingEvents::default());
+    let cancel = CancelToken::default();
+    cancel.cancel();
+    let mut runtime = runtime_with(
+        Arc::new(LoopModel),
+        ToolRegistry::new(),
+        Box::new(StandardLimits::default()),
+        cancel,
+        events.clone(),
+    );
+    let outcome = runtime.run("task", json!({})).await.unwrap();
+    assert_eq!(outcome["exit_status"], "Cancelled");
+    assert!(
+        events
+            .0
+            .lock()
+            .unwrap()
+            .iter()
+            .all(|event| !matches!(event, AgentEvent::ModelRequest { .. }))
+    );
+}
+
+#[tokio::test]
+async fn step_limit_emits_limits_exceeded() {
+    let mut runtime = runtime_with(
+        Arc::new(LoopModel),
+        ToolRegistry::new(),
+        Box::new(StandardLimits {
+            step_limit: 1,
+            ..Default::default()
+        }),
+        CancelToken::default(),
+        Arc::new(RecordingEvents::default()),
+    );
+    let outcome = runtime.run("task", json!({})).await.unwrap();
+    assert_eq!(outcome["exit_status"], "LimitsExceeded");
+    assert_eq!(runtime.n_calls, 1);
+}
+
+#[tokio::test]
+async fn repeated_format_errors_emit_repeated_format_error() {
+    let config = RunConfig {
+        max_consecutive_format_errors: 2,
+        ..Default::default()
+    };
+    let mut runtime = runtime_with(
+        Arc::new(FormatErrorModel),
+        ToolRegistry::new(),
+        Box::new(StandardLimits::default()),
+        CancelToken::default(),
+        Arc::new(RecordingEvents::default()),
+    );
+    runtime.config = config;
+    let outcome = runtime.run("task", json!({})).await.unwrap();
+    assert_eq!(outcome["exit_status"], "RepeatedFormatError");
+    assert_eq!(runtime.n_consecutive_format_errors, 2);
+}
+
+#[tokio::test]
+async fn unknown_tool_is_reported_as_a_format_error() {
+    let mut runtime = runtime_with(
+        Arc::new(TwoStepModel {
+            calls: Mutex::new(0),
+        }),
+        ToolRegistry::new(),
+        Box::new(StandardLimits::default()),
+        CancelToken::default(),
+        Arc::new(RecordingEvents::default()),
+    );
+    let outcome = runtime.run("task", json!({})).await.unwrap();
+    assert_eq!(outcome["exit_status"], "EndTurn");
+    assert!(runtime.messages.iter().any(|message| {
+        message
+            .content
+            .as_str()
+            .is_some_and(|text| text.contains("Unknown tool 'echo'."))
+    }));
+}

@@ -742,6 +742,10 @@ impl Environment for AnyEnvironment {
             Self::SweRexModal(env) => env.serialize(),
         }
     }
+
+    fn as_any(&self) -> Option<&dyn std::any::Any> {
+        Some(self)
+    }
 }
 
 fn string_list(object: &Map<String, Value>, key: &str) -> Vec<String> {

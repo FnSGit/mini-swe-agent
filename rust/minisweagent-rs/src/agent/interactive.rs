@@ -82,7 +82,7 @@ impl UserPrompt for StdinPrompt {
     }
 }
 
-pub struct InteractiveAgent<M: Model, E: Environment> {
+pub struct InteractiveAgent<M: Model + 'static, E: Environment + 'static> {
     pub inner: DefaultAgent<M, E>,
     pub mode: InteractiveMode,
     pub whitelist_actions: Vec<String>,
@@ -90,7 +90,7 @@ pub struct InteractiveAgent<M: Model, E: Environment> {
     pub prompt: Box<dyn UserPrompt>,
 }
 
-impl<M: Model, E: Environment> InteractiveAgent<M, E> {
+impl<M: Model + 'static, E: Environment + 'static> InteractiveAgent<M, E> {
     pub fn new(
         model: M,
         env: E,

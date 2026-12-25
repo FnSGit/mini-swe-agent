@@ -6,14 +6,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 pub const SESSION_FORMAT: &str = "mini-swe-agent-session-1";
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum SessionPhase {
-    #[default]
-    Running,
-    AwaitingTools,
-    Finished,
-}
+pub use minisweagent_core::RunPhase as SessionPhase;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct SessionState {

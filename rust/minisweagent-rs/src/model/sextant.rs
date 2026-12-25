@@ -1,10 +1,11 @@
+use crate::model::SharedModelStats;
 use crate::model::actions::{
-    actions_to_value, bash_tool, format_observation_messages, parse_toolcall_actions,
+    actions_from_tool_calls, actions_to_value, bash_tool_spec, parse_tool_calls,
+    tool_calls_to_value,
 };
 use crate::model::stream::{
     OpenAiChatAccumulator, ResponsesStreamAccumulator, consume_sse, is_event_stream,
 };
-use crate::model::{Model, SharedModelStats};
 use crate::trajectory::{JsonMap, Message};
 use anyhow::{Context, Result, bail};
 use async_trait::async_trait;
@@ -133,6 +134,17 @@ impl SextantModel {
         text_only: bool,
         stream: bool,
     ) -> Value {
+        self.request_body_with_tools(messages, &[], kwargs, text_only, stream)
+    }
+
+    fn request_body_with_tools(
+        &self,
+        messages: &[Message],
+        tools: &[minisweagent_core::ToolSpec],
+        kwargs: &Value,
+        text_only: bool,
+        stream: bool,
+    ) -> Value {
         let mut body = Map::new();
         body.insert(
             "model".into(),
@@ -145,18 +157,21 @@ impl SextantModel {
             Value::Array(messages.iter().map(Message::to_value).collect()),
         );
         if self.config.model_kind != crate::model::ModelKind::Textbased {
-            let tools = if is_responses {
-                let tool = bash_tool();
-                let function = tool.get("function").cloned().unwrap_or(Value::Null);
-                vec![json!({
-                    "type": "function",
-                    "name": function.get("name").cloned().unwrap_or(Value::Null),
-                    "description": function.get("description").cloned().unwrap_or(Value::Null),
-                    "parameters": function.get("parameters").cloned().unwrap_or(Value::Null)
-                })]
+            let tool_specs = if tools.is_empty() {
+                vec![bash_tool_spec()]
             } else {
-                vec![bash_tool()]
+                tools.to_vec()
             };
+            let tools = tool_specs
+                .iter()
+                .map(|tool| {
+                    if is_responses {
+                        tool.to_responses_value()
+                    } else {
+                        tool.to_openai_value()
+                    }
+                })
+                .collect::<Vec<_>>();
             body.insert("tools".into(), Value::Array(tools));
         }
         if let Some(level) = self.config.thinking_level
@@ -267,7 +282,12 @@ impl SextantModel {
         Ok((headers, response_value))
     }
 
-    async fn process_response(&self, headers: HeaderMap, response: Value) -> Result<Message> {
+    async fn process_response(
+        &self,
+        headers: HeaderMap,
+        response: Value,
+        allow_generic_tools: bool,
+    ) -> Result<Message> {
         let cost = self.calculate_cost(&response, &headers).await?;
         self.stats.lock().unwrap().record(cost)?;
         let message_value = if self.config.model_kind == crate::model::ModelKind::Responses {
@@ -287,9 +307,15 @@ impl SextantModel {
             .and_then(Value::as_array)
             .cloned()
             .unwrap_or_default();
-        let actions = parse_toolcall_actions(&tool_calls).map_err(|error| error.with_cost(cost))?;
+        let calls = parse_tool_calls(&tool_calls).map_err(|error| error.with_cost(cost))?;
+        let actions = if !allow_generic_tools || calls.iter().all(|call| call.name == "bash") {
+            actions_from_tool_calls(&calls).map_err(|error| error.with_cost(cost))?
+        } else {
+            Vec::new()
+        };
         let mut message = Message::from_value(message_value)?;
         let mut extra = JsonMap::new();
+        extra.insert("tool_calls".into(), tool_calls_to_value(&calls));
         extra.insert("actions".into(), actions_to_value(&actions));
         extra.insert("response".into(), response);
         extra.insert("cost".into(), json!(cost));
@@ -397,7 +423,7 @@ impl SextantModel {
 }
 
 #[async_trait]
-impl Model for SextantModel {
+impl minisweagent_core::Model for SextantModel {
     async fn query(&self, messages: &[Message], kwargs: &Value) -> Result<Message> {
         let body = self.request_body(messages, kwargs, false, false);
         let path = if self.config.model_kind == crate::model::ModelKind::Responses {
@@ -406,7 +432,23 @@ impl Model for SextantModel {
             "/v1/chat/completions"
         };
         let (headers, response) = self.send(path, body).await?;
-        self.process_response(headers, response).await
+        self.process_response(headers, response, false).await
+    }
+
+    async fn query_with_tools(
+        &self,
+        messages: &[Message],
+        tools: &[minisweagent_core::ToolSpec],
+        kwargs: &Value,
+    ) -> Result<Message> {
+        let body = self.request_body_with_tools(messages, tools, kwargs, false, false);
+        let path = if self.config.model_kind == crate::model::ModelKind::Responses {
+            "/v1/responses"
+        } else {
+            "/v1/chat/completions"
+        };
+        let (headers, response) = self.send(path, body).await?;
+        self.process_response(headers, response, true).await
     }
 
     async fn query_stream(
@@ -422,7 +464,24 @@ impl Model for SextantModel {
             "/v1/chat/completions"
         };
         let (headers, response) = self.send_stream(path, body, on_token).await?;
-        self.process_response(headers, response).await
+        self.process_response(headers, response, false).await
+    }
+
+    async fn query_stream_with_tools(
+        &self,
+        messages: &[Message],
+        tools: &[minisweagent_core::ToolSpec],
+        kwargs: &Value,
+        on_token: &mut dyn crate::model::stream::TokenSink,
+    ) -> Result<Message> {
+        let body = self.request_body_with_tools(messages, tools, kwargs, false, true);
+        let path = if self.config.model_kind == crate::model::ModelKind::Responses {
+            "/v1/responses"
+        } else {
+            "/v1/chat/completions"
+        };
+        let (headers, response) = self.send_stream(path, body, on_token).await?;
+        self.process_response(headers, response, true).await
     }
 
     async fn query_text(&self, messages: &[Message]) -> Result<Message> {
@@ -460,21 +519,6 @@ impl Model for SextantModel {
             ),
         );
         Ok(Message::new("assistant", content).with_extra(extra))
-    }
-
-    fn format_observation_messages(
-        &self,
-        message: &Message,
-        outputs: &[Value],
-        template_vars: &Value,
-    ) -> Vec<Message> {
-        let template = self
-            .config
-            .model_kwargs
-            .get("observation_template")
-            .and_then(Value::as_str)
-            .unwrap_or(crate::model::actions::DEFAULT_OBSERVATION_TEMPLATE);
-        format_observation_messages(message, outputs, template, template_vars)
     }
 
     fn context_window(&self) -> usize {

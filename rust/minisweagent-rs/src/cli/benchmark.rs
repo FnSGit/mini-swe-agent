@@ -11,7 +11,7 @@ use crate::config::{
     builtin_config_dir, get_config_from_spec, global_config_dir, recursive_merge, unset,
 };
 use crate::environment::{Environment, ExecOptions};
-use crate::model::{AnyModel, Model};
+use crate::model::AnyModel;
 use anyhow::{Context, Result};
 use clap::{Arg, ArgAction, Command};
 use serde_json::{Map, Value, json};
@@ -783,7 +783,11 @@ fn save_programbench_trajectory(
     Ok(data)
 }
 
-async fn copy_submission(env: &AnyEnvironment, destination: &Path) -> Result<()> {
+async fn copy_submission(env: &dyn Environment, destination: &Path) -> Result<()> {
+    let env = env
+        .as_any()
+        .and_then(|value| value.downcast_ref::<AnyEnvironment>())
+        .context("copy_submission requires the concrete Docker environment")?;
     let container_id = env.docker_container_id();
     let executable = env.docker_executable();
     let (Some(container_id), Some(executable)) = (container_id, executable) else {
@@ -912,7 +916,7 @@ async fn programbench_process_instance(
 
     if let Some(agent) = &agent {
         if let Err(error) =
-            copy_submission(&agent.env, &instance_dir.join("submission.tar.gz")).await
+            copy_submission(agent.env.as_ref(), &instance_dir.join("submission.tar.gz")).await
         {
             logger.error(&format!(
                 "Failed to copy submission for {instance_id}: {error}"

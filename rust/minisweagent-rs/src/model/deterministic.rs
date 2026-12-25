@@ -1,7 +1,5 @@
-use crate::model::actions::{
-    DEFAULT_OBSERVATION_TEMPLATE, format_observation_messages as format_observations,
-};
-use crate::model::{Model, SharedModelStats, shared_stats};
+use crate::model::actions::DEFAULT_OBSERVATION_TEMPLATE;
+use crate::model::{SharedModelStats, shared_stats};
 use crate::trajectory::{JsonMap, Message};
 use anyhow::{Result, bail};
 use async_trait::async_trait;
@@ -58,7 +56,7 @@ impl DeterministicModel {
 }
 
 #[async_trait]
-impl Model for DeterministicModel {
+impl minisweagent_core::Model for DeterministicModel {
     async fn query(&self, _messages: &[Message], _kwargs: &Value) -> Result<Message> {
         let index = {
             let mut current = self.current_index.lock().unwrap();
@@ -100,20 +98,6 @@ impl Model for DeterministicModel {
         let mut extra = JsonMap::new();
         extra.insert("cost".into(), json!(self.config.cost_per_call));
         Ok(Message::new("assistant", json!(self.config.query_text_output)).with_extra(extra))
-    }
-
-    fn format_observation_messages(
-        &self,
-        message: &Message,
-        outputs: &[Value],
-        template_vars: &Value,
-    ) -> Vec<Message> {
-        format_observations(
-            message,
-            outputs,
-            &self.config.observation_template,
-            template_vars,
-        )
     }
 
     fn context_window(&self) -> usize {

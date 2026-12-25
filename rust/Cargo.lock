@@ -1274,6 +1274,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "minisweagent-core"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "futures-util",
+ "llm-stream",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "minisweagent-rs"
 version = "3.1.0"
 dependencies = [
@@ -1286,6 +1299,7 @@ dependencies = [
  "libc",
  "llm-stream",
  "minijinja",
+ "minisweagent-core",
  "parquet",
  "ratatui",
  "regex",

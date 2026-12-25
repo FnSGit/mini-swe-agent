@@ -1,11 +1,12 @@
 use crate::model::actions::{
-    actions_to_value, bash_tool, format_observation_messages, parse_toolcall_actions,
+    actions_from_tool_calls, actions_to_value, bash_tool_spec, parse_tool_calls,
+    tool_calls_to_value,
 };
 use crate::model::sextant::CostTracking;
 use crate::model::stream::{
     AnthropicStreamAccumulator, OpenAiChatAccumulator, consume_sse, is_event_stream,
 };
-use crate::model::{Model, SharedModelStats, ThinkingLevel};
+use crate::model::{SharedModelStats, ThinkingLevel};
 use crate::trajectory::{JsonMap, Message};
 use anyhow::{Context, Result, bail};
 use async_trait::async_trait;
@@ -176,6 +177,17 @@ impl ProviderModel {
         text_only: bool,
         stream: bool,
     ) -> Result<Value> {
+        self.request_body_with_tools(messages, &[], kwargs, text_only, stream)
+    }
+
+    fn request_body_with_tools(
+        &self,
+        messages: &[Message],
+        tools: &[minisweagent_core::ToolSpec],
+        kwargs: &Value,
+        text_only: bool,
+        stream: bool,
+    ) -> Result<Value> {
         let mut body = Map::new();
         body.insert("model".into(), Value::String(self.api_model_name()));
         match self.config.protocol {
@@ -186,7 +198,20 @@ impl ProviderModel {
                 );
                 // query_text keeps tools declared (needed for tool-call history) but forbids calls,
                 // matching the original litellm model.
-                body.insert("tools".into(), Value::Array(vec![bash_tool()]));
+                let tool_specs = if tools.is_empty() {
+                    vec![bash_tool_spec()]
+                } else {
+                    tools.to_vec()
+                };
+                body.insert(
+                    "tools".into(),
+                    Value::Array(
+                        tool_specs
+                            .iter()
+                            .map(minisweagent_core::ToolSpec::to_openai_value)
+                            .collect(),
+                    ),
+                );
                 if text_only {
                     body.insert("tool_choice".into(), Value::String("none".into()));
                 }
@@ -217,7 +242,20 @@ impl ProviderModel {
                 }
                 body.insert("messages".into(), Value::Array(api_messages));
                 if !text_only {
-                    body.insert("tools".into(), Value::Array(vec![anthropic_bash_tool()]));
+                    let tool_specs = if tools.is_empty() {
+                        vec![bash_tool_spec()]
+                    } else {
+                        tools.to_vec()
+                    };
+                    body.insert(
+                        "tools".into(),
+                        Value::Array(
+                            tool_specs
+                                .iter()
+                                .map(minisweagent_core::ToolSpec::to_anthropic_value)
+                                .collect(),
+                        ),
+                    );
                 }
             }
         }
@@ -331,7 +369,12 @@ impl ProviderModel {
         Ok((headers, response_value))
     }
 
-    async fn process_response(&self, headers: HeaderMap, response: Value) -> Result<Message> {
+    async fn process_response(
+        &self,
+        headers: HeaderMap,
+        response: Value,
+        allow_generic_tools: bool,
+    ) -> Result<Message> {
         let cost = self.calculate_cost(&response, &headers).await?;
         self.stats.lock().unwrap().record(cost)?;
         let message_value = self.response_message(&response)?;
@@ -340,9 +383,15 @@ impl ProviderModel {
             .and_then(Value::as_array)
             .cloned()
             .unwrap_or_default();
-        let actions = parse_toolcall_actions(&tool_calls).map_err(|error| error.with_cost(cost))?;
+        let calls = parse_tool_calls(&tool_calls).map_err(|error| error.with_cost(cost))?;
+        let actions = if !allow_generic_tools || calls.iter().all(|call| call.name == "bash") {
+            actions_from_tool_calls(&calls).map_err(|error| error.with_cost(cost))?
+        } else {
+            Vec::new()
+        };
         let mut message = Message::from_value(message_value)?;
         let mut extra = JsonMap::new();
+        extra.insert("tool_calls".into(), tool_calls_to_value(&calls));
         extra.insert("actions".into(), actions_to_value(&actions));
         extra.insert("response".into(), response);
         extra.insert("cost".into(), json!(cost));
@@ -533,16 +582,6 @@ fn content_text(content: &Value) -> String {
     }
 }
 
-fn anthropic_bash_tool() -> Value {
-    let tool = bash_tool();
-    let function = tool.get("function").cloned().unwrap_or(Value::Null);
-    json!({
-        "name": function.get("name").cloned().unwrap_or(Value::Null),
-        "description": function.get("description").cloned().unwrap_or(Value::Null),
-        "input_schema": function.get("parameters").cloned().unwrap_or(Value::Null)
-    })
-}
-
 fn anthropic_messages(messages: &[Message]) -> Result<(Option<String>, Vec<Value>)> {
     let mut system_parts = Vec::new();
     let mut converted = Vec::new();
@@ -645,11 +684,22 @@ fn anthropic_messages(messages: &[Message]) -> Result<(Option<String>, Vec<Value
 }
 
 #[async_trait]
-impl Model for ProviderModel {
+impl minisweagent_core::Model for ProviderModel {
     async fn query(&self, messages: &[Message], kwargs: &Value) -> Result<Message> {
         let body = self.request_body(messages, kwargs, false, false)?;
         let (headers, response) = self.send(body).await?;
-        self.process_response(headers, response).await
+        self.process_response(headers, response, false).await
+    }
+
+    async fn query_with_tools(
+        &self,
+        messages: &[Message],
+        tools: &[minisweagent_core::ToolSpec],
+        kwargs: &Value,
+    ) -> Result<Message> {
+        let body = self.request_body_with_tools(messages, tools, kwargs, false, false)?;
+        let (headers, response) = self.send(body).await?;
+        self.process_response(headers, response, true).await
     }
 
     async fn query_stream(
@@ -660,7 +710,19 @@ impl Model for ProviderModel {
     ) -> Result<Message> {
         let body = self.request_body(messages, kwargs, false, true)?;
         let (headers, response) = self.send_stream(body, on_token).await?;
-        self.process_response(headers, response).await
+        self.process_response(headers, response, false).await
+    }
+
+    async fn query_stream_with_tools(
+        &self,
+        messages: &[Message],
+        tools: &[minisweagent_core::ToolSpec],
+        kwargs: &Value,
+        on_token: &mut dyn crate::model::stream::TokenSink,
+    ) -> Result<Message> {
+        let body = self.request_body_with_tools(messages, tools, kwargs, false, true)?;
+        let (headers, response) = self.send_stream(body, on_token).await?;
+        self.process_response(headers, response, true).await
     }
 
     async fn query_text(&self, messages: &[Message]) -> Result<Message> {
@@ -676,21 +738,6 @@ impl Model for ProviderModel {
             Message::new("assistant", Value::String(self.response_text(&response)))
                 .with_extra(extra),
         )
-    }
-
-    fn format_observation_messages(
-        &self,
-        message: &Message,
-        outputs: &[Value],
-        template_vars: &Value,
-    ) -> Vec<Message> {
-        let template = self
-            .config
-            .model_kwargs
-            .get("observation_template")
-            .and_then(Value::as_str)
-            .unwrap_or(crate::model::actions::DEFAULT_OBSERVATION_TEMPLATE);
-        format_observation_messages(message, outputs, template, template_vars)
     }
 
     fn context_window(&self) -> usize {
