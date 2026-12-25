@@ -1,5 +1,6 @@
 pub mod benchmark;
 pub mod logging;
+mod setup;
 
 use crate::agent::interactive::{
     InteractiveAgent, InteractiveConfig, InteractiveMode, StdinPrompt,
@@ -1266,20 +1267,23 @@ pub(crate) fn build_model(model_config: &Value) -> Result<AnyModel> {
     }
 }
 
-fn configure_if_first_time() {
+async fn configure_if_first_time() -> Result<()> {
     if std::env::var("MSWEA_CONFIGURED")
         .map(|value| value.is_empty())
         .unwrap_or(true)
     {
         let width = logging::console_width();
         println!("{}", "─".repeat(width));
-        let _ = run_setup();
+        tokio::task::spawn_blocking(run_setup)
+            .await
+            .map_err(|_| anyhow::anyhow!("setup task failed"))??;
         println!("{}", "─".repeat(width));
     }
+    Ok(())
 }
 
 pub async fn run_mini(args: MiniArgs) -> Result<()> {
-    configure_if_first_time();
+    configure_if_first_time().await?;
     let config_spec = if args.config_spec.is_empty() {
         vec![default_mini_config()]
     } else {
@@ -1512,6 +1516,14 @@ fn prompt_line(prompt: &str, default: &str) -> String {
 }
 
 fn run_setup() -> Result<()> {
+    if std::io::stdin().is_terminal() {
+        setup::run_interactive_setup()
+    } else {
+        run_legacy_setup()
+    }
+}
+
+fn run_legacy_setup() -> Result<()> {
     if !std::io::stdin().is_terminal() {
         eprintln!("Warning: Input is not a terminal (fd=0).");
     }

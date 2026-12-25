@@ -134,7 +134,7 @@ mini-swe-agent config edit
 ```
 
 - 全局配置文件：`~/.config/mini-swe-agent/.env`（`MSWEA_GLOBAL_CONFIG_DIR` 可覆盖目录，`XDG_CONFIG_HOME` 生效）。
-- 首次运行且未配置时会进入交互式 setup；交互式 `config setup` 会依次询问默认模型、API key 和 sextant 地址（留空使用默认 `http://127.0.0.1:24080`）。管道/非交互场景保持原提示序列，地址用 `SEXTANT_BASE_URL` 或 `config set` 配置。
+- 首次运行且未配置时会进入交互式 setup。终端环境下自动连接 sextant（默认 `http://127.0.0.1:24080`），拉取 `/v1/models` 并显示编号菜单；选择后写入 `MSWEA_MODEL_NAME` 与 `SEXTANT_BASE_URL`，sextant 模式不询问 provider API key。sextant 不可用时先询问自定义地址，仍失败则回退到手动输入模型名。管道/非交互场景保持原提示序列。
 - 非交互环境可设 `MSWEA_CONFIGURED=true`。
 - 常用环境变量：`MSWEA_MODEL_NAME`、`MSWEA_CONFIGURED`、`MSWEA_SILENT_STARTUP`、`MSWEA_COST_TRACKING`、`MSWEA_CONFIG_DIR`、`MSWEA_GLOBAL_COST_LIMIT`、`MSWEA_GLOBAL_CALL_LIMIT`。
 
@@ -336,7 +336,7 @@ Facade 主要模块：`agent`、`model`（`DeterministicModel`、`SextantModel`�
 ## 常见问题
 
 - **`mini-swe-agent config setup` 报 `Got unexpected extra argument(s) (config setup)`**：当前 shell 激活了 Python 虚拟环境（提示符带 `(mini-swe-agent)`）时，`mini-swe-agent` 会命中 `.venv/bin/mini-swe-agent`（Python 原版，只接受 `mini` 参数），不会调用 Rust 二进制。使用 Rust 版请运行 `./mini-swe-agent config setup`、绝对路径，或把 `cargo install --path rust/app` 安装目录放到 `PATH` 前面；Python 原版对应命令是 `mini-extra config setup`。
-- **`config setup` 写入了 API key 但调用仍失败**：默认 sextant 路径不直接读取 provider key，密钥和 provider 配置在 sextant 服务端；直连 OpenAI/Anthropic 时会读取对应环境变量或 `model.api_key`。`config setup` 的 API key 步骤主要为兼容原 CLI。
+- **交互式 setup 没有询问 API key**：这是预期行为。sextant 模式由 sextant 持有并路由 provider key；Wizard 只保存模型名和 sextant 地址。直连 OpenAI/Anthropic 时仍通过环境变量或 `model.api_key` 提供 key。
 
 ## 已知限制
 
