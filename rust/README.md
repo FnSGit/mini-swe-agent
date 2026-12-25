@@ -85,6 +85,9 @@ mini-swe-agent <entrypoint> [args...]
 ### 运行 agent（`mini`）
 
 ```bash
+# 交互式输入任务；模型已配置时无需 -m/-t，按 Enter 提交
+mini-swe-agent mini
+
 # 使用真实模型（需 sextant 服务；模型名经 MSWEA_MODEL_NAME 或 -m 指定）
 mini-swe-agent mini -m anthropic/claude-sonnet-4-5-20250929 -t "Fix the bug in app.py" -y
 
@@ -121,6 +124,8 @@ mini-swe-agent mini -c mini.yaml -c model.model_kwargs.temperature=0.5 -t "..." 
 | `--exit-immediately` | 退出前不询问确认 |
 
 内置配置（编译进二进制，无需 Python 源码树）：`default.yaml`、`mini.yaml`、`mini_textbased.yaml`，以及 `swebench.yaml`、`swebench_backticks.yaml`、`swebench_modal.yaml`、`swebench_xml.yaml`、`programbench.yaml`。
+
+终端交互输入为单行任务，按 Enter 立即提交；多行任务使用 `-t $'line1\nline2'`、YAML `run.task` 或标准输入管道。
 
 ### 全局配置（`config`）
 

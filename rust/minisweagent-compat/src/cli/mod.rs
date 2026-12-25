@@ -573,6 +573,12 @@ fn direct_protocol(model_config: &Value) -> Result<Option<ProviderProtocol>> {
 }
 
 fn read_task_from_stdin() -> Result<String> {
+    if std::io::stdin().is_terminal() {
+        println!("What do you want to do?");
+        let task = read_line("> ");
+        println!("Got that, thanks!");
+        return Ok(task.trim().to_string());
+    }
     let mut task = String::new();
     std::io::stdin()
         .read_to_string(&mut task)
