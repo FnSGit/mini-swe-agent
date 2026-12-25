@@ -8,26 +8,40 @@ description = "CLI, configuration and trajectory compatibility for mini-SWE-agen
 
 [features]
 default = ["cli"]
-cli = ["dep:clap", "dep:crossterm", "dep:libc", "dep:parquet", "dep:ratatui", "dep:reqwest"]
+cli = [
+    "providers",
+    "envs",
+    "dep:clap",
+    "dep:crossterm",
+    "dep:libc",
+    "dep:parquet",
+    "dep:ratatui",
+    "dep:reqwest",
+    "dep:tokio",
+    "dep:url",
+]
+providers = ["dep:minisweagent-providers", "dep:futures-util", "dep:regex", "dep:uuid"]
+envs = ["dep:minisweagent-envs"]
 
 [dependencies]
 anyhow = "1"
 async-trait = "0.1"
 clap = { version = "4", optional = true }
 crossterm = { version = "0.27", optional = true }
-futures-util = "0.3"
+futures-util = { version = "0.3", optional = true }
+llm-stream = { git = "https://github.com/FnSGit/llm-stream.git", tag = "v0.1.0" }
 libc = { version = "0.2", optional = true }
 minisweagent-core = { path = "../minisweagent-core" }
-minisweagent-envs = { path = "../minisweagent-envs" }
-minisweagent-providers = { path = "../minisweagent-providers" }
+minisweagent-envs = { path = "../minisweagent-envs", optional = true }
+minisweagent-providers = { path = "../minisweagent-providers", optional = true }
 minijinja = "2"
 parquet = { version = "60", default-features = false, features = ["snap", "brotli", "flate2-zlib-rs", "lz4", "lz4_flex", "zstd"], optional = true }
 ratatui = { version = "0.26", optional = true }
-regex = "1"
+regex = { version = "1", optional = true }
 reqwest = { version = "0.13", default-features = false, features = ["blocking", "json", "rustls"], optional = true }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 serde_yaml_ng = "0.10"
-tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"] }
-url = "2"
-uuid = { version = "1", features = ["v4"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"], optional = true }
+url = { version = "2", optional = true }
+uuid = { version = "1", features = ["v4"], optional = true }

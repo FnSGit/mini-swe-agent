@@ -14,12 +14,17 @@ pub mod template;
 pub mod tool;
 
 pub use cancel::{CancelToken, Cancelled};
-pub use context::{ContextInput, ContextPolicy, ContextResult};
+pub use context::{
+    CHARS_PER_TOKEN, CompactContext, ContextInput, ContextPolicy, ContextResult,
+    DEFAULT_PROMPT_TEMPLATE, DEFAULT_SUMMARY_TEMPLATE, FullContext, N_PRESERVED_MESSAGES,
+    TruncateContext, estimate_context_tokens, estimate_tokens, find_truncation_start,
+    get_total_tokens, is_assistant_message, preserved_prefix,
+};
 pub use environment::{Action, Environment, ExecOptions, ExecutionOutput};
 pub use error::FormatError;
 pub use event::{AgentEvent, EventSink, NoopEventSink};
 pub use limits::{RunLimits, RunPhase, RunState, StandardLimits};
-pub use message::{JsonMap, Message};
+pub use message::{JsonMap, Message, to_compact_json};
 pub use model::Model;
 pub use runtime::{AgentRuntime, ObservationFormatter, RunConfig};
 pub use stream::StreamSink;

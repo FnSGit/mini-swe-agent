@@ -2,16 +2,21 @@ pub mod compact;
 pub mod full;
 pub mod truncate;
 
-pub use truncate::find_truncation_start;
-
-use anyhow::Result;
+use anyhow::{Context, Result};
 use async_trait::async_trait;
-pub use minisweagent_core::{ContextInput, ContextResult};
-use minisweagent_core::{ContextPolicy, Message, Model};
-use serde_json::{Value, json};
+pub use minisweagent_core::{
+    CHARS_PER_TOKEN, ContextInput, ContextResult, DEFAULT_PROMPT_TEMPLATE,
+    DEFAULT_SUMMARY_TEMPLATE, N_PRESERVED_MESSAGES, TruncateContext, estimate_context_tokens,
+    estimate_tokens, find_truncation_start, get_total_tokens, is_assistant_message,
+    preserved_prefix,
+};
+use minisweagent_core::{
+    CompactContext, ContextPolicy, FullContext, JsonMap, Message, Model as CoreModel, ToolSpec,
+};
+use serde_json::Value;
+use std::sync::Arc;
 
-pub const N_PRESERVED_MESSAGES: usize = 2;
-pub const CHARS_PER_TOKEN: usize = 4;
+use crate::model::Model as LegacyModel;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ContextKind {
@@ -36,27 +41,32 @@ impl Default for ContextConfig {
             kind: ContextKind::Compact,
             threshold: 0.9,
             keep_ratio: 0.5,
-            prompt_template: compact::DEFAULT_PROMPT_TEMPLATE.into(),
-            summary_template: compact::DEFAULT_SUMMARY_TEMPLATE.into(),
+            prompt_template: DEFAULT_PROMPT_TEMPLATE.into(),
+            summary_template: DEFAULT_SUMMARY_TEMPLATE.into(),
         }
     }
 }
 
 pub struct ContextManager {
-    pub(crate) config: ContextConfig,
-    pub(crate) start: usize,
-    pub(crate) n_truncations: usize,
-    pub(crate) n_compactions: usize,
+    config: ContextConfig,
+    policy: Box<dyn ContextPolicy>,
 }
 
 impl ContextManager {
     pub fn new(config: ContextConfig) -> Result<Self> {
-        Ok(Self {
-            config,
-            start: N_PRESERVED_MESSAGES,
-            n_truncations: 0,
-            n_compactions: 0,
-        })
+        let policy: Box<dyn ContextPolicy> = match config.kind {
+            ContextKind::Full => Box::new(FullContext),
+            ContextKind::Truncate => {
+                Box::new(TruncateContext::new(config.threshold, config.keep_ratio))
+            }
+            ContextKind::Compact => Box::new(CompactContext::new(
+                config.threshold,
+                config.prompt_template.clone(),
+                config.summary_template.clone(),
+                Arc::new(ContextTemplateRenderer),
+            )),
+        };
+        Ok(Self { config, policy })
     }
 
     pub fn config(&self) -> &ContextConfig {
@@ -66,25 +76,13 @@ impl ContextManager {
     pub async fn prepare(
         &mut self,
         input: ContextInput<'_>,
-        model: &dyn Model,
+        model: &dyn LegacyModel,
     ) -> Result<ContextResult> {
-        match self.config.kind {
-            ContextKind::Full => Ok(full::prepare(input.messages)),
-            ContextKind::Truncate => Ok(truncate::prepare(self, &input)),
-            ContextKind::Compact => compact::prepare(self, &input, model).await,
-        }
+        self.policy.prepare(input, &LegacyModelRef(model)).await
     }
 
     pub fn serialize(&self) -> Value {
-        match self.config.kind {
-            ContextKind::Full => json!({}),
-            ContextKind::Truncate => json!({
-                "info": {"context": {"start": self.start, "n_truncations": self.n_truncations}}
-            }),
-            ContextKind::Compact => json!({
-                "info": {"context": {"start": self.start, "n_compactions": self.n_compactions}}
-            }),
-        }
+        self.policy.serialize()
     }
 }
 
@@ -93,9 +91,9 @@ impl ContextPolicy for ContextManager {
     async fn prepare(
         &mut self,
         input: ContextInput<'_>,
-        model: &dyn Model,
+        model: &dyn CoreModel,
     ) -> Result<ContextResult> {
-        ContextManager::prepare(self, input, model).await
+        self.policy.prepare(input, model).await
     }
 
     fn serialize(&self) -> Value {
@@ -103,52 +101,80 @@ impl ContextPolicy for ContextManager {
     }
 }
 
-pub fn is_assistant_message(message: &Message) -> bool {
-    message.role == "assistant"
-        || message.fields.get("object").and_then(Value::as_str) == Some("response")
-}
+#[derive(Clone, Copy, Debug, Default)]
+struct ContextTemplateRenderer;
 
-pub fn get_total_tokens(message: &Message) -> Option<i64> {
-    let response = if message.fields.get("object").and_then(Value::as_str) == Some("response") {
-        Some(message.to_value())
-    } else {
-        message.extra.get("response").cloned()
-    };
-    response?.get("usage")?.get("total_tokens")?.as_i64()
-}
-
-pub fn estimate_tokens(message: &Message) -> i64 {
-    let payload = if message.fields.get("object").and_then(Value::as_str) == Some("response") {
-        message
-            .fields
-            .get("output")
-            .cloned()
-            .unwrap_or_else(|| json!([]))
-    } else {
-        let mut value = message.to_value();
-        if let Some(object) = value.as_object_mut() {
-            object.remove("extra");
-        }
-        value
-    };
-    (crate::trajectory::to_python_compact_json(&payload).len() / CHARS_PER_TOKEN) as i64
-}
-
-pub fn estimate_context_tokens(messages: &[Message]) -> Option<i64> {
-    for index in (0..messages.len()).rev() {
-        if is_assistant_message(&messages[index]) {
-            let tokens = get_total_tokens(&messages[index])?;
-            let tail: i64 = messages[index + 1..].iter().map(estimate_tokens).sum();
-            return Some(tokens + tail);
-        }
+impl minisweagent_core::TemplateRenderer for ContextTemplateRenderer {
+    fn render(&self, template: &str, vars: &Value) -> Result<String> {
+        let mut env = minijinja::Environment::new();
+        env.set_undefined_behavior(minijinja::UndefinedBehavior::Strict);
+        env.add_template_owned("template", template.to_string())
+            .context("invalid template")?;
+        env.get_template("template")?
+            .render(vars)
+            .context("template rendering failed")
     }
-    None
 }
 
-pub fn preserved_prefix(messages: &[Message]) -> Vec<Message> {
-    messages
-        .iter()
-        .take(N_PRESERVED_MESSAGES.min(messages.len()))
-        .cloned()
-        .collect()
+struct LegacyModelRef<'a>(&'a dyn LegacyModel);
+
+#[async_trait]
+impl CoreModel for LegacyModelRef<'_> {
+    async fn query(&self, messages: &[Message], kwargs: &Value) -> Result<Message> {
+        self.0.query(messages, kwargs).await
+    }
+
+    async fn query_with_tools(
+        &self,
+        messages: &[Message],
+        tools: &[ToolSpec],
+        kwargs: &Value,
+    ) -> Result<Message> {
+        self.0.query_with_tools(messages, tools, kwargs).await
+    }
+
+    async fn query_text(&self, messages: &[Message]) -> Result<Message> {
+        self.0.query_text(messages).await
+    }
+
+    async fn query_stream(
+        &self,
+        messages: &[Message],
+        kwargs: &Value,
+        on_token: &mut dyn llm_stream::TokenSink,
+    ) -> Result<Message> {
+        self.0.query_stream(messages, kwargs, on_token).await
+    }
+
+    async fn query_stream_with_tools(
+        &self,
+        messages: &[Message],
+        tools: &[ToolSpec],
+        kwargs: &Value,
+        on_token: &mut dyn llm_stream::TokenSink,
+    ) -> Result<Message> {
+        self.0
+            .query_stream_with_tools(messages, tools, kwargs, on_token)
+            .await
+    }
+
+    fn format_message(&self, role: &str, content: Value, extra: JsonMap) -> Message {
+        self.0.format_message(role, content, extra)
+    }
+
+    fn context_window(&self) -> usize {
+        self.0.context_window()
+    }
+
+    async fn resolve_context_window(&self) -> Result<usize> {
+        self.0.resolve_context_window().await
+    }
+
+    fn get_template_vars(&self) -> Value {
+        self.0.get_template_vars()
+    }
+
+    fn serialize(&self) -> Value {
+        self.0.serialize()
+    }
 }

@@ -6,7 +6,8 @@ pub const AGENT_TYPE: &str = "minisweagent.agents.default.DefaultAgent";
 pub const INTERACTIVE_AGENT_TYPE: &str = "minisweagent.agents.interactive.InteractiveAgent";
 pub const DEFAULT_MODEL_TYPE: &str = "minisweagent.models.litellm_model.LitellmModel";
 pub const DETERMINISTIC_MODEL_TYPE: &str = "minisweagent.models.test_models.DeterministicModel";
-pub use minisweagent_envs::{DOCKER_ENVIRONMENT_TYPE, LOCAL_ENVIRONMENT_TYPE};
+pub const LOCAL_ENVIRONMENT_TYPE: &str = "minisweagent.environments.local.LocalEnvironment";
+pub const DOCKER_ENVIRONMENT_TYPE: &str = "minisweagent.environments.docker.DockerEnvironment";
 
 pub fn write_trajectory(path: &std::path::Path, value: &Value) -> Result<()> {
     if let Some(parent) = path.parent() {
@@ -24,41 +25,7 @@ pub fn to_python_json(value: &Value) -> String {
 }
 
 pub fn to_python_compact_json(value: &Value) -> String {
-    let mut out = String::new();
-    write_compact_value(value, &mut out);
-    out
-}
-
-fn write_compact_value(value: &Value, out: &mut String) {
-    match value {
-        Value::Null => out.push_str("null"),
-        Value::Bool(true) => out.push_str("true"),
-        Value::Bool(false) => out.push_str("false"),
-        Value::Number(number) => out.push_str(&number.to_string()),
-        Value::String(text) => write_string(text, out),
-        Value::Array(items) => {
-            out.push('[');
-            for (index, item) in items.iter().enumerate() {
-                if index > 0 {
-                    out.push_str(", ");
-                }
-                write_compact_value(item, out);
-            }
-            out.push(']');
-        }
-        Value::Object(map) => {
-            out.push('{');
-            for (index, (key, item)) in map.iter().enumerate() {
-                if index > 0 {
-                    out.push_str(", ");
-                }
-                write_string(key, out);
-                out.push_str(": ");
-                write_compact_value(item, out);
-            }
-            out.push('}');
-        }
-    }
+    minisweagent_core::to_compact_json(value)
 }
 
 fn push_indent(out: &mut String, indent: usize) {

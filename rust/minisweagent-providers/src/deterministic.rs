@@ -64,10 +64,11 @@ impl minisweagent_core::Model for DeterministicModel {
             *current += 1;
             index
         };
-        let output =
+        let mut output =
             self.config.outputs.get(index).cloned().ok_or_else(|| {
                 anyhow::anyhow!("deterministic model exhausted at output {index}")
             })?;
+        crate::legacy::normalize_legacy_actions(&mut output);
         self.stats
             .lock()
             .unwrap()

@@ -14,6 +14,7 @@ pub use minisweagent_providers::{
     ModelStats, ProviderModel, ProviderModelConfig, ProviderProtocol, SextantModel,
     SextantModelConfig, SharedModelStats, ThinkingLevel, model_kind_from_class, shared_stats,
 };
+pub use minisweagent_providers::{deterministic, provider, sextant, stats};
 
 /// Concrete model chosen from a config's `model_class`; lets callers pick a model at runtime
 /// without dynamic dispatch over the whole trait.
@@ -311,7 +312,9 @@ impl<M> LegacyModelAdapter<M> {
 #[async_trait]
 impl<M: Model> minisweagent_core::Model for LegacyModelAdapter<M> {
     async fn query(&self, messages: &[Message], kwargs: &Value) -> anyhow::Result<Message> {
-        self.inner.query(messages, kwargs).await
+        let mut message = self.inner.query(messages, kwargs).await?;
+        minisweagent_providers::normalize_legacy_actions(&mut message);
+        Ok(message)
     }
 
     async fn query_with_tools(
@@ -320,7 +323,9 @@ impl<M: Model> minisweagent_core::Model for LegacyModelAdapter<M> {
         tools: &[minisweagent_core::ToolSpec],
         kwargs: &Value,
     ) -> anyhow::Result<Message> {
-        self.inner.query_with_tools(messages, tools, kwargs).await
+        let mut message = self.inner.query_with_tools(messages, tools, kwargs).await?;
+        minisweagent_providers::normalize_legacy_actions(&mut message);
+        Ok(message)
     }
 
     async fn query_text(&self, messages: &[Message]) -> anyhow::Result<Message> {
@@ -333,7 +338,9 @@ impl<M: Model> minisweagent_core::Model for LegacyModelAdapter<M> {
         kwargs: &Value,
         on_token: &mut dyn crate::model::stream::TokenSink,
     ) -> anyhow::Result<Message> {
-        self.inner.query_stream(messages, kwargs, on_token).await
+        let mut message = self.inner.query_stream(messages, kwargs, on_token).await?;
+        minisweagent_providers::normalize_legacy_actions(&mut message);
+        Ok(message)
     }
 
     async fn query_stream_with_tools(
@@ -343,9 +350,21 @@ impl<M: Model> minisweagent_core::Model for LegacyModelAdapter<M> {
         kwargs: &Value,
         on_token: &mut dyn crate::model::stream::TokenSink,
     ) -> anyhow::Result<Message> {
-        self.inner
+        let mut message = self
+            .inner
             .query_stream_with_tools(messages, tools, kwargs, on_token)
-            .await
+            .await?;
+        minisweagent_providers::normalize_legacy_actions(&mut message);
+        Ok(message)
+    }
+
+    fn format_message(
+        &self,
+        role: &str,
+        content: Value,
+        extra: crate::trajectory::JsonMap,
+    ) -> Message {
+        self.inner.format_message(role, content, extra)
     }
 
     fn context_window(&self) -> usize {

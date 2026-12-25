@@ -127,7 +127,7 @@ impl SextantModel {
         text_only: bool,
         stream: bool,
     ) -> Value {
-        self.request_body_with_tools(messages, &[], kwargs, text_only, stream)
+        self.request_body_with_tools(messages, &[bash_tool_spec()], kwargs, text_only, stream)
     }
 
     fn request_body_with_tools(
@@ -150,11 +150,7 @@ impl SextantModel {
             Value::Array(messages.iter().map(Message::to_value).collect()),
         );
         if self.config.model_kind != crate::ModelKind::Textbased {
-            let tool_specs = if tools.is_empty() {
-                vec![bash_tool_spec()]
-            } else {
-                tools.to_vec()
-            };
+            let tool_specs = tools;
             let tools = tool_specs
                 .iter()
                 .map(|tool| {

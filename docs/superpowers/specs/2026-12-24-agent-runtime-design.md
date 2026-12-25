@@ -378,7 +378,7 @@ pub enum AgentEvent {
 - 现有 CLI、benchmark、inspector、配置与 Python 兼容 trajectory 全部由 compat 层提供，行为不回退。
 - 新增工具不需要修改 core agent loop；新增上下文策略不需要修改 core enum；新增模型协议不需要修改 agent loop。
 - 现有 83 个测试与 39 个录制用例持续通过。
-- 当前 workspace 102 个测试、39/39 replay、39/39 drift 用例匹配；外部 core 嵌入示例可编译运行。
+- 当前 workspace 117 个测试、39/39 replay、39/39 drift 用例匹配；外部 core 嵌入示例可编译运行。
 
 ## 7. 风险与处理
 

@@ -439,3 +439,80 @@ async fn openai_chat_sends_registry_tools_and_accepts_non_bash_calls() {
     let body: Value = serde_json::from_slice(&requests[0].body).unwrap();
     assert_eq!(body["tools"][0]["function"]["name"], "echo");
 }
+#[tokio::test]
+async fn openai_chat_with_empty_registry_does_not_advertise_bash() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "choices": [{"message": {"role": "assistant", "content": "done"}}],
+            "usage": {"prompt_tokens": 1, "completion_tokens": 1}
+        })))
+        .mount(&server)
+        .await;
+    let model = ProviderModel::new(
+        ProviderModelConfig {
+            protocol: ProviderProtocol::OpenAiChat,
+            base_url: format!("{}/v1", server.uri()),
+            model_name: "gpt-4o-mini".into(),
+            model_kwargs: json!({}),
+            context_window: Some(64000),
+            cost_tracking: CostTracking::IgnoreErrors,
+            api_key: None,
+            pricing: None,
+            cost_per_call: None,
+            thinking_level: None,
+        },
+        stats(),
+    )
+    .unwrap();
+    let _ = model
+        .query_with_tools(&[Message::new("user", json!("hi"))], &[], &json!({}))
+        .await;
+    let requests = server.received_requests().await.unwrap();
+    let body: Value = serde_json::from_slice(&requests[0].body).unwrap();
+    assert_eq!(body["tools"], json!([]));
+}
+#[tokio::test]
+async fn legacy_query_rejects_mixed_tool_batch_before_execution() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "choices": [{
+                "message": {
+                    "role": "assistant",
+                    "content": "",
+                    "tool_calls": [
+                        {"id": "call_1", "function": {"name": "bash", "arguments": "{\"command\":\"echo hi\"}"}},
+                        {"id": "call_2", "function": {"name": "missing", "arguments": "{}"}}
+                    ]
+                },
+                "finish_reason": "tool_calls"
+            }],
+            "usage": {"prompt_tokens": 1, "completion_tokens": 1}
+        })))
+        .mount(&server)
+        .await;
+    let model = ProviderModel::new(
+        ProviderModelConfig {
+            protocol: ProviderProtocol::OpenAiChat,
+            base_url: format!("{}/v1", server.uri()),
+            model_name: "gpt-4o-mini".into(),
+            model_kwargs: json!({}),
+            context_window: Some(64000),
+            cost_tracking: CostTracking::IgnoreErrors,
+            api_key: None,
+            pricing: None,
+            cost_per_call: None,
+            thinking_level: None,
+        },
+        stats(),
+    )
+    .unwrap();
+    let error = model
+        .query(&[Message::new("user", json!("hi"))], &json!({}))
+        .await
+        .unwrap_err();
+    assert!(error.to_string().contains("Unknown tool 'missing'."));
+}

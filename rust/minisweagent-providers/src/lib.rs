@@ -15,7 +15,8 @@ pub mod stream;
 #[cfg(feature = "deterministic")]
 pub use deterministic::{DeterministicModel, DeterministicModelConfig};
 pub use legacy::{
-    Action, DEFAULT_OBSERVATION_TEMPLATE, actions_from_tool_calls, actions_to_value, bash_tool_spec,
+    Action, DEFAULT_OBSERVATION_TEMPLATE, actions_from_tool_calls, actions_to_value,
+    bash_tool_spec, normalize_legacy_actions,
 };
 #[cfg(any(feature = "openai", feature = "anthropic"))]
 pub use provider::{ModelPricing, ProviderModel, ProviderModelConfig, ProviderProtocol};

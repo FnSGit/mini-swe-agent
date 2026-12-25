@@ -1,24 +1,23 @@
 use crate::agent::session::{SessionPhase, SessionState};
 use crate::config::recursive_merge;
-use crate::context::{ContextConfig, ContextManager};
-use crate::environment::Environment;
-use crate::model::{LegacyModelAdapter, Model, actions::bash_tool};
-use crate::trajectory::{AGENT_TYPE, Message, write_trajectory};
+use crate::context::{ContextConfig, ContextInput, ContextManager};
+use crate::environment::{Action, Environment, ExecOptions, ExecutionOutput};
+use crate::model::{FormatError, Model};
+use crate::trajectory::{AGENT_TYPE, JsonMap, Message, write_trajectory};
 use anyhow::{Context, Result};
+use futures_util::future::join_all;
 use minijinja::{Environment as JinjaEnvironment, UndefinedBehavior};
-use minisweagent_core::{
-    Action, AgentRuntime, CancelToken, Environment as CoreEnvironment, ExecOptions, NoopEventSink,
-    ObservationFormatter, RunConfig, StandardLimits, TemplateRenderer, Tool, ToolCall, ToolContext,
-    ToolError, ToolRegistry, ToolResult, ToolSpec,
-};
 use serde_json::{Map, Value, json};
-use std::marker::PhantomData;
-use std::ops::{Deref, DerefMut};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
-pub use minisweagent_core::StreamSink;
+/// Receives streaming lifecycle callbacks from the agent loop.
+pub trait StreamSink: Send {
+    fn on_start(&mut self) {}
+    fn on_token(&mut self, token: &str);
+    fn on_end(&mut self) {}
+}
 
 #[derive(Clone, Debug)]
 pub struct AgentConfig {
@@ -100,66 +99,79 @@ impl AgentConfig {
     }
 }
 
-pub struct BashTool {
-    env: Arc<dyn CoreEnvironment>,
+fn trajectory_message(message: &Message) -> Value {
+    let mut message = message.clone();
+    message.extra.remove("tool_calls");
+    message.to_value()
 }
 
-impl BashTool {
-    pub fn new(env: Arc<dyn CoreEnvironment>) -> Self {
-        Self { env }
-    }
+pub struct DefaultAgent<M: Model, E: Environment> {
+    pub config: AgentConfig,
+    pub messages: Vec<Message>,
+    pub model: M,
+    pub env: E,
+    pub cost: f64,
+    pub n_calls: u64,
+    pub n_consecutive_format_errors: u32,
+    pub context: ContextManager,
+    pub phase: SessionPhase,
+    pub task: String,
+    pub extra_vars: Value,
+    pub session_id: String,
+    pub elapsed_offset: f64,
+    pub stream_sink: Option<Arc<Mutex<Box<dyn StreamSink>>>>,
+    pub(crate) extra_template_vars: Value,
+    pub(crate) start_time: Instant,
 }
 
-#[async_trait::async_trait]
-impl Tool for BashTool {
-    fn spec(&self) -> ToolSpec {
-        let tool = bash_tool();
-        let function = &tool["function"];
-        ToolSpec {
-            name: function["name"].as_str().unwrap_or("bash").into(),
-            description: function["description"].as_str().unwrap_or_default().into(),
-            input_schema: function["parameters"].clone(),
-        }
-    }
-
-    async fn execute(
-        &self,
-        call: &ToolCall,
-        ctx: &ToolContext,
-    ) -> std::result::Result<ToolResult, ToolError> {
-        let command = call
-            .arguments
-            .get("command")
-            .and_then(Value::as_str)
-            .ok_or_else(|| ToolError::new("Missing 'command' argument in bash tool call."))?;
-        ctx.cancel
-            .check()
-            .map_err(|error| ToolError::new(error.to_string()))?;
-        let output = self
-            .env
-            .execute(
-                &Action::new(command),
-                &ExecOptions {
-                    cwd: ctx.cwd.clone(),
-                    timeout: ctx.timeout,
-                    env: ctx.env.clone(),
-                },
-            )
-            .await;
-        Ok(ToolResult {
-            output: output.output,
-            returncode: output.returncode,
-            exception_info: output.exception_info,
-            submitted: output.submitted,
-            metadata: output.extra,
+impl<M: Model, E: Environment> DefaultAgent<M, E> {
+    pub fn new(model: M, env: E, config: AgentConfig) -> Result<Self> {
+        let context = ContextManager::new(config.context.clone())?;
+        Ok(Self {
+            config,
+            messages: Vec::new(),
+            model,
+            env,
+            cost: 0.0,
+            n_calls: 0,
+            n_consecutive_format_errors: 0,
+            context,
+            phase: SessionPhase::Running,
+            task: String::new(),
+            extra_vars: Value::Object(Map::new()),
+            session_id: uuid::Uuid::new_v4().to_string(),
+            elapsed_offset: 0.0,
+            stream_sink: None,
+            extra_template_vars: Value::Object(Map::new()),
+            start_time: Instant::now(),
         })
     }
-}
 
-pub struct JinjaTemplateRenderer;
+    pub fn set_stream_sink(&mut self, sink: Box<dyn StreamSink>) {
+        self.stream_sink = Some(Arc::new(Mutex::new(sink)));
+    }
 
-impl TemplateRenderer for JinjaTemplateRenderer {
-    fn render(&self, template: &str, vars: &Value) -> Result<String> {
+    pub fn elapsed_seconds(&self) -> f64 {
+        self.elapsed_offset + self.start_time.elapsed().as_secs_f64()
+    }
+
+    pub fn get_template_vars(&self, kwargs: &Value) -> Value {
+        recursive_merge(&[
+            self.config.to_value(),
+            self.env.get_template_vars(),
+            self.model.get_template_vars(),
+            json!({
+                "n_model_calls": self.n_calls,
+                "model_cost": self.cost,
+                "elapsed_seconds": self.elapsed_seconds() as u64
+            }),
+            self.extra_template_vars.clone(),
+            kwargs.clone(),
+        ])
+    }
+
+    pub(crate) fn render_template(&self, template: &str, kwargs: &Value) -> Result<String> {
+        let vars = self.get_template_vars(kwargs);
         let mut env = JinjaEnvironment::new();
         env.set_undefined_behavior(UndefinedBehavior::Strict);
         env.add_template_owned("template", template.to_string())
@@ -168,110 +180,75 @@ impl TemplateRenderer for JinjaTemplateRenderer {
             .render(vars)
             .context("template rendering failed")
     }
-}
-
-pub struct LegacyObservationFormatter<M> {
-    model: Arc<M>,
-}
-
-impl<M> LegacyObservationFormatter<M> {
-    pub fn new(model: Arc<M>) -> Self {
-        Self { model }
-    }
-}
-
-impl<M: Model> ObservationFormatter for LegacyObservationFormatter<M> {
-    fn format(
-        &self,
-        message: &Message,
-        results: &[ToolResult],
-        template_vars: &Value,
-    ) -> Vec<Message> {
-        let outputs = results.iter().map(ToolResult::to_value).collect::<Vec<_>>();
-        self.model
-            .format_observation_messages(message, &outputs, template_vars)
-    }
-}
-
-/// Compatibility wrapper around the core runtime.
-pub struct DefaultAgent<M: Model + 'static, E: Environment + 'static> {
-    pub config: AgentConfig,
-    pub runtime: AgentRuntime,
-    pub session_id: String,
-    marker: PhantomData<(M, E)>,
-}
-
-impl<M: Model + 'static, E: Environment + 'static> Deref for DefaultAgent<M, E> {
-    type Target = AgentRuntime;
-
-    fn deref(&self) -> &Self::Target {
-        &self.runtime
-    }
-}
-
-impl<M: Model + 'static, E: Environment + 'static> DerefMut for DefaultAgent<M, E> {
-    fn deref_mut(&mut self) -> &mut Self::Target {
-        &mut self.runtime
-    }
-}
-
-impl<M: Model + 'static, E: Environment + 'static> DefaultAgent<M, E> {
-    pub fn new(model: M, env: E, config: AgentConfig) -> Result<Self> {
-        let context = ContextManager::new(config.context.clone())?;
-        let model = Arc::new(model);
-        let env = Arc::new(env) as Arc<dyn CoreEnvironment>;
-        let mut tools = ToolRegistry::new();
-        tools.register(BashTool::new(env.clone()));
-        let run_config = RunConfig {
-            system_template: config.system_template.clone(),
-            instance_template: config.instance_template.clone(),
-            step_limit: config.step_limit,
-            cost_limit: config.cost_limit,
-            wall_time_limit_seconds: config.wall_time_limit_seconds,
-            max_consecutive_format_errors: config.max_consecutive_format_errors,
-            stream: config.stream,
-            parallel_tool_calls: config.parallel_tool_calls,
-            template_vars: config.to_value(),
-        };
-        let runtime_model: Arc<dyn minisweagent_core::Model> =
-            Arc::new(LegacyModelAdapter::new(model.clone()));
-        let runtime = AgentRuntime::builder(runtime_model, env)
-            .tools(tools)
-            .context(Box::new(context))
-            .limits(Box::new(StandardLimits {
-                step_limit: config.step_limit,
-                cost_limit: config.cost_limit,
-                wall_time_limit_seconds: config.wall_time_limit_seconds,
-            }))
-            .events(Arc::new(NoopEventSink))
-            .renderer(Arc::new(JinjaTemplateRenderer))
-            .formatter(Arc::new(LegacyObservationFormatter::new(model)))
-            .config(run_config)
-            .cancel(CancelToken::default())
-            .build()?;
-        Ok(Self {
-            config,
-            runtime,
-            session_id: uuid::Uuid::new_v4().to_string(),
-            marker: PhantomData,
-        })
-    }
-
-    pub fn set_stream_sink(&mut self, sink: Box<dyn StreamSink>) {
-        self.runtime.set_stream_sink(sink);
-    }
-
-    pub fn get_template_vars(&self, kwargs: &Value) -> Value {
-        self.runtime.get_template_vars(kwargs)
-    }
 
     pub fn add_messages(&mut self, messages: Vec<Message>) -> Vec<Message> {
-        self.runtime.add_messages(messages)
+        self.messages.extend(messages.iter().cloned());
+        messages
+    }
+
+    pub(crate) fn exit_message(exit_status: &str, content: &str, submission: &str) -> Message {
+        let mut extra = JsonMap::new();
+        extra.insert("exit_status".into(), json!(exit_status));
+        extra.insert("submission".into(), json!(submission));
+        Message::new("exit", json!(content)).with_extra(extra)
+    }
+
+    pub(crate) fn handle_step_error(&mut self, error: anyhow::Error) -> Result<()> {
+        if let Some(format_error) = error.downcast_ref::<FormatError>() {
+            self.n_consecutive_format_errors += 1;
+            self.cost += format_error.cost;
+            let mut extra = JsonMap::new();
+            extra.insert("interrupt_type".into(), json!("FormatError"));
+            self.add_messages(vec![
+                Message::new("user", json!(format_error.message)).with_extra(extra),
+            ]);
+            let limit = self.config.max_consecutive_format_errors;
+            if limit > 0 && self.n_consecutive_format_errors >= limit {
+                self.add_messages(vec![Self::exit_message(
+                    "RepeatedFormatError",
+                    "RepeatedFormatError",
+                    "",
+                )]);
+                self.phase = SessionPhase::Finished;
+            }
+            return Ok(());
+        }
+        self.handle_uncaught_exception(&error);
+        self.save(self.config.output_path.as_deref(), json!({}))?;
+        Err(error)
+    }
+
+    fn handle_uncaught_exception(&mut self, error: &anyhow::Error) -> Vec<Message> {
+        let mut extra = JsonMap::new();
+        extra.insert("exit_status".into(), json!("Error"));
+        extra.insert("submission".into(), json!(""));
+        extra.insert("exception_str".into(), json!(error.to_string()));
+        self.phase = SessionPhase::Finished;
+        self.add_messages(vec![
+            Message::new("exit", json!(error.to_string())).with_extra(extra),
+        ])
     }
 
     pub fn start(&mut self, task: &str, extra_vars: Value) -> Result<()> {
-        self.runtime.start(task, extra_vars)?;
-        self.save_session(self.config.session_path.as_deref())
+        let mut vars = extra_vars.as_object().cloned().unwrap_or_default();
+        vars.insert("task".into(), json!(task));
+        self.extra_template_vars = Value::Object(vars);
+        self.task = task.to_string();
+        self.extra_vars = extra_vars;
+        self.phase = SessionPhase::Running;
+        self.elapsed_offset = 0.0;
+        self.start_time = Instant::now();
+        self.messages.clear();
+        let system = self.render_template(&self.config.system_template, &json!({}))?;
+        let instance = self.render_template(&self.config.instance_template, &json!({}))?;
+        self.add_messages(vec![
+            self.model
+                .format_message("system", json!(system), JsonMap::new()),
+            self.model
+                .format_message("user", json!(instance), JsonMap::new()),
+        ]);
+        self.save_session(self.config.session_path.as_deref())?;
+        Ok(())
     }
 
     pub async fn run(&mut self, task: &str, extra_vars: Value) -> Result<Value> {
@@ -287,11 +264,7 @@ impl<M: Model + 'static, E: Environment + 'static> DefaultAgent<M, E> {
                 Err(error) => self.handle_step_error(error)?,
             }
             self.save(self.config.output_path.as_deref(), json!({}))?;
-            if self
-                .messages
-                .last()
-                .is_some_and(|message| message.role == "exit")
-            {
+            if self.messages.last().is_some_and(|m| m.role == "exit") {
                 self.phase = SessionPhase::Finished;
                 self.save(self.config.output_path.as_deref(), json!({}))?;
                 break;
@@ -306,17 +279,20 @@ impl<M: Model + 'static, E: Environment + 'static> DefaultAgent<M, E> {
         if self.phase == SessionPhase::Finished {
             return Ok(self.last_extra());
         }
-        if self.phase == SessionPhase::AwaitingTools {
-            match self.execute_pending_tools().await {
+        if self.phase == SessionPhase::AwaitingTools
+            && let Some(message) = self
+                .messages
+                .iter()
+                .rev()
+                .find(|message| message.role == "assistant")
+                .cloned()
+        {
+            match self.execute_actions(message).await {
                 Ok(_) => {}
                 Err(error) => self.handle_step_error(error)?,
             }
             self.save(self.config.output_path.as_deref(), json!({}))?;
-            if self
-                .messages
-                .last()
-                .is_some_and(|message| message.role == "exit")
-            {
+            if self.messages.last().is_some_and(|m| m.role == "exit") {
                 self.phase = SessionPhase::Finished;
                 self.save(self.config.output_path.as_deref(), json!({}))?;
                 return Ok(self.last_extra());
@@ -325,42 +301,172 @@ impl<M: Model + 'static, E: Environment + 'static> DefaultAgent<M, E> {
         self.run_loop().await
     }
 
+    fn last_extra(&self) -> Value {
+        self.messages
+            .last()
+            .map(|message| Value::Object(message.extra.clone()))
+            .unwrap_or_else(|| json!({}))
+    }
+
     pub async fn step(&mut self) -> Result<Vec<Message>> {
         let message = self.query().await?;
-        if self
-            .messages
-            .last()
-            .is_some_and(|message| message.role == "exit")
-        {
+        if self.messages.last().is_some_and(|m| m.role == "exit") {
             return Ok(Vec::new());
         }
         self.execute_actions(message).await
     }
 
     pub(crate) async fn query(&mut self) -> Result<Message> {
-        let message = self.runtime.query().await?;
+        let elapsed = self.elapsed_seconds() as u64;
+        if (self.config.step_limit > 0 && self.n_calls >= self.config.step_limit)
+            || (self.config.cost_limit > 0.0 && self.cost >= self.config.cost_limit)
+        {
+            let message = Self::exit_message("LimitsExceeded", "LimitsExceeded", "");
+            self.add_messages(vec![message.clone()]);
+            self.phase = SessionPhase::Finished;
+            self.save_session(self.config.session_path.as_deref())?;
+            return Ok(message);
+        }
+        if self.config.wall_time_limit_seconds > 0 && elapsed >= self.config.wall_time_limit_seconds
+        {
+            let message = Self::exit_message("TimeExceeded", "TimeExceeded", "");
+            self.add_messages(vec![message.clone()]);
+            self.phase = SessionPhase::Finished;
+            self.save_session(self.config.session_path.as_deref())?;
+            return Ok(message);
+        }
+        self.n_calls += 1;
+        let template_vars = self.get_template_vars(&json!({}));
+        let context_window = self.model.context_window();
+        let input = ContextInput {
+            messages: &self.messages,
+            context_window,
+            template_vars: &template_vars,
+        };
+        let context_result = self.context.prepare(input, &self.model).await?;
+        if let Some(response) = context_result.summary_response {
+            self.n_calls += 1;
+            self.cost += response
+                .extra
+                .get("cost")
+                .and_then(Value::as_f64)
+                .unwrap_or(0.0);
+        }
+        if let Some(new_message) = context_result.new_message {
+            self.add_messages(vec![new_message]);
+        }
+        let message = if self.config.stream {
+            let sink = self.stream_sink.clone();
+            if let Some(sink) = sink.as_ref() {
+                sink.lock().unwrap().on_start();
+            }
+            let result = {
+                let mut forward = |token: &str| {
+                    if let Some(sink) = sink.as_ref() {
+                        sink.lock().unwrap().on_token(token);
+                    }
+                };
+                self.model
+                    .query_stream(&context_result.messages, &json!({}), &mut forward)
+                    .await
+            };
+            if let Some(sink) = sink.as_ref() {
+                sink.lock().unwrap().on_end();
+            }
+            result?
+        } else {
+            self.model
+                .query(&context_result.messages, &json!({}))
+                .await?
+        };
+        self.cost += message
+            .extra
+            .get("cost")
+            .and_then(Value::as_f64)
+            .unwrap_or(0.0);
+        self.add_messages(vec![message.clone()]);
+        self.phase = if message.role == "exit" {
+            SessionPhase::Finished
+        } else if message
+            .extra
+            .get("actions")
+            .and_then(Value::as_array)
+            .is_some_and(|actions| !actions.is_empty())
+        {
+            SessionPhase::AwaitingTools
+        } else {
+            SessionPhase::Running
+        };
         self.save_session(self.config.session_path.as_deref())?;
         Ok(message)
     }
 
     pub(crate) async fn execute_actions(&mut self, message: Message) -> Result<Vec<Message>> {
-        let added = self.runtime.execute_message_tools(message).await?;
-        self.save_session(self.config.session_path.as_deref())?;
-        Ok(added)
-    }
-
-    pub(crate) async fn execute_pending_tools(&mut self) -> Result<Vec<Message>> {
-        let added = self.runtime.execute_pending_tools().await?;
-        self.save_session(self.config.session_path.as_deref())?;
-        Ok(added)
-    }
-
-    pub(crate) fn handle_step_error(&mut self, error: anyhow::Error) -> Result<()> {
-        let result = self.runtime.handle_step_error(error);
-        if result.is_err() {
-            self.save(self.config.output_path.as_deref(), json!({}))?;
+        let actions = message
+            .extra
+            .get("actions")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default();
+        if actions.is_empty() {
+            return Ok(Vec::new());
         }
-        result
+        if self.config.parallel_tool_calls && actions.len() > 1 {
+            let env = &self.env;
+            let futures = actions.iter().map(|action| {
+                let action = Action::from_value(action);
+                async move { env.execute(&action, &ExecOptions::default()).await }
+            });
+            let outputs = join_all(futures).await;
+            if let Some(submission) = outputs.iter().find_map(|output| output.submitted.clone()) {
+                let exit = Self::exit_message("Submitted", &submission, &submission);
+                self.add_messages(vec![exit.clone()]);
+                self.phase = SessionPhase::Finished;
+                self.save_session(self.config.session_path.as_deref())?;
+                return Ok(vec![exit]);
+            }
+            let values = outputs
+                .iter()
+                .map(ExecutionOutput::to_value)
+                .collect::<Vec<_>>();
+            let vars = self.get_template_vars(&json!({}));
+            let observations = self
+                .model
+                .format_observation_messages(&message, &values, &vars);
+            let added = self.add_messages(observations);
+            self.phase = if self.messages.last().is_some_and(|m| m.role == "exit") {
+                SessionPhase::Finished
+            } else {
+                SessionPhase::Running
+            };
+            self.save_session(self.config.session_path.as_deref())?;
+            return Ok(added);
+        }
+        let mut outputs = Vec::with_capacity(actions.len());
+        for action in actions {
+            let action = Action::from_value(&action);
+            let output = self.env.execute(&action, &ExecOptions::default()).await;
+            if let Some(submission) = output.submitted.clone() {
+                let exit = Self::exit_message("Submitted", &submission, &submission);
+                self.add_messages(vec![exit.clone()]);
+                self.phase = SessionPhase::Finished;
+                self.save_session(self.config.session_path.as_deref())?;
+                return Ok(vec![exit]);
+            }
+            outputs.push(output.to_value());
+        }
+        let vars = self.get_template_vars(&json!({}));
+        let observations = self
+            .model
+            .format_observation_messages(&message, &outputs, &vars);
+        let added = self.add_messages(observations);
+        self.phase = if self.messages.last().is_some_and(|m| m.role == "exit") {
+            SessionPhase::Finished
+        } else {
+            SessionPhase::Running
+        };
+        self.save_session(self.config.session_path.as_deref())?;
+        Ok(added)
     }
 
     pub fn serialize(&self, extra: Value) -> Value {
@@ -392,7 +498,7 @@ impl<M: Model + 'static, E: Environment + 'static> DefaultAgent<M, E> {
                 "exit_status": exit_status,
                 "submission": submission
             },
-            "messages": self.messages.iter().map(Message::to_value).collect::<Vec<_>>(),
+            "messages": self.messages.iter().map(trajectory_message).collect::<Vec<_>>(),
             "trajectory_format": "mini-swe-agent-1.1"
         });
         recursive_merge(&[

@@ -59,7 +59,7 @@ Feature：
 
 - `minisweagent-providers`：`sextant`、`openai`、`anthropic`、`deterministic`，默认全部启用。
 - `minisweagent-envs`：`local`、`docker`、`singularity`、`bubblewrap`、`contree`、`swerex`，默认全部启用。
-- `minisweagent-compat` / `minisweagent-rs`：`cli`，默认启用；`--no-default-features` 不编译 CLI、benchmark、inspector 及其重依赖。
+- `minisweagent-compat` / `minisweagent-rs`：`cli`，默认启用；`--no-default-features` 不编译 provider、environment、CLI、benchmark、inspector 及其重依赖。
 
 ## 入口与用法
 

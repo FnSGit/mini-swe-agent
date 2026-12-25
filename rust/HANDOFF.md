@@ -2,7 +2,7 @@
 
 Date: 2026-12-25
 Branch: `blunt/dev-rust`
-Latest commit: `8caa58c`
+Latest commit: `dd3158f`
 Worktree: `/home/fengshuai/orca/workspaces/mini-swe-agent/blunt-dev-rust`
 Status: **lifted** — `rust/app` is a pure Rust app, no Python fallback. Streaming, parallel tools, session resume and the core/providers/envs/compat/facade split are implemented.
 
@@ -25,7 +25,7 @@ Run with `reference/` first on `PATH` so the original's `python3` resolves to th
 
 1. `cargo fmt --manifest-path rust/Cargo.toml --all -- --check` → clean
 2. `cargo clippy --manifest-path rust/Cargo.toml --workspace --all-targets -- -D warnings` → no warnings
-3. `cargo test --manifest-path rust/Cargo.toml --workspace` → 102 passed
+3. `cargo test --manifest-path rust/Cargo.toml --workspace` → 117 passed
 4. `PATH="$PWD/reference:$PATH" rust-anything app replay . --build "cargo run --quiet --manifest-path rust/app/Cargo.toml --bin mini-swe-agent --"` → 39/39 passed, fallback 0.0%
 5. `PATH="$PWD/reference:$PATH" rust-anything app drift .` → Original 39/39 match, Build 39/39 match; exit 1 only because 28 documented examples in `README.md`/`docs/` are not recorded (live LLM, HF dataset, interactive setup examples). Report: `rust/app-cases/drift-report.md`.
 6. `cargo tree --manifest-path rust/Cargo.toml -p minisweagent-core` → no reqwest/clap/ratatui/parquet/libc/crossterm

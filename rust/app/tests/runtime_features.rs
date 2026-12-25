@@ -625,3 +625,40 @@ fn cli_stream_prints_deterministic_tokens_once() {
     );
     assert!(trajectory.exists());
 }
+#[tokio::test]
+async fn python_trajectory_strips_canonical_tool_calls_but_session_keeps_them() {
+    let dir = tempfile::tempdir().unwrap();
+    let output_path = dir.path().join("run.traj.json");
+    let session_path = dir.path().join("run.session.json");
+    let mut config = config(Some(session_path.clone()), false);
+    config.output_path = Some(output_path.clone());
+    let mut agent = DefaultAgent::new(
+        model(vec![action_message(
+            &["echo COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT"],
+            1.0,
+        )]),
+        env(),
+        config,
+    )
+    .unwrap();
+    agent.run("task", json!({})).await.unwrap();
+
+    let trajectory: Value = serde_json::from_slice(&std::fs::read(&output_path).unwrap()).unwrap();
+    let assistant = trajectory["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|message| message["role"] == "assistant")
+        .unwrap();
+    assert!(assistant["extra"]["actions"].is_array());
+    assert!(assistant["extra"].get("tool_calls").is_none());
+
+    let session: Value = serde_json::from_slice(&std::fs::read(&session_path).unwrap()).unwrap();
+    let assistant = session["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|message| message["role"] == "assistant")
+        .unwrap();
+    assert!(assistant["extra"]["tool_calls"].is_array());
+}

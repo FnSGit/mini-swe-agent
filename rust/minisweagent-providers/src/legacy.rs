@@ -1,4 +1,4 @@
-use minisweagent_core::{FormatError, ToolCall, ToolSpec};
+use minisweagent_core::{FormatError, Message, ToolCall, ToolSpec};
 use serde_json::{Value, json};
 
 pub const DEFAULT_OBSERVATION_TEMPLATE: &str = "{% if output.exception_info %}<exception>{{output.exception_info}}</exception>\n{% endif %}<returncode>{{output.returncode}}</returncode>\n<output>\n{{output.output}}</output>";
@@ -61,4 +61,33 @@ pub fn actions_to_value(actions: &[Action]) -> Value {
             })
             .collect(),
     )
+}
+
+pub fn normalize_legacy_actions(message: &mut Message) {
+    if message.extra.contains_key("tool_calls") {
+        return;
+    }
+    let Some(actions) = message.extra.get("actions").and_then(Value::as_array) else {
+        return;
+    };
+    let calls = actions
+        .iter()
+        .map(|action| ToolCall {
+            id: action
+                .get("tool_call_id")
+                .and_then(Value::as_str)
+                .map(str::to_string),
+            name: "bash".into(),
+            arguments: json!({
+                "command": action
+                    .get("command")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+            }),
+        })
+        .collect::<Vec<_>>();
+    message.extra.insert(
+        "tool_calls".into(),
+        minisweagent_core::tool_calls_to_value(&calls),
+    );
 }

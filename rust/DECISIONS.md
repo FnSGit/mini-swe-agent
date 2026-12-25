@@ -235,3 +235,9 @@ Status: accepted (2026-12-25)
 Context: 现有 `minisweagent-rs` 同时包含 agent loop、provider、environment、CLI、benchmark、inspector 与 Python 兼容格式，外部项目无法只依赖最小 runtime。
 Decision: 新建 `minisweagent-core`（Tool/Model/Environment/ContextPolicy/AgentRuntime/Event/RunLimits/CancelToken）、`minisweagent-providers`、`minisweagent-envs`、`minisweagent-compat`；`minisweagent-rs` 保留为 facade。core 不依赖 reqwest/clap/ratatui/parquet/libc；providers/envs 按 provider/environment feature 门控；compat 的 `cli` feature 控制 CLI、benchmark、inspector 及其重依赖，默认保持完整能力。
 Consequences: 外部项目可只依赖 core；现有 import 与 CLI 行为不变。compat 当前用单一 `cli` umbrella feature，因为 CLI、benchmark、inspector 互相引用；后续如需独立门控须先拆开这些内部耦合。provider 的 legacy trajectory helpers 暂留 providers，避免 provider→compat 循环依赖。
+
+## ADR-035: 保留 legacy DefaultAgent 循环作为兼容边界
+Status: accepted (2026-12-25)
+Context: 初次抽取把 `DefaultAgent` 改为 core runtime 的包装，破坏了公开 `model/env/context` 字段、非 `'static` 泛型与构造后配置修改语义；交互确认也只检查 legacy `actions`，混合工具调用可能绕过确认。
+Decision: 恢复 `minisweagent-compat` 中的 legacy `DefaultAgent` 循环与公开 API；core `AgentRuntime` 作为独立通用 runtime 供新项目使用。compat 的 `ContextManager` 委托 core 内置 `FullContext`/`TruncateContext`/`CompactContext`。provider 的 canonical `extra.tool_calls` 在 Python trajectory 输出中剥离，但 session checkpoint 保留；legacy model adapter 负责 actions→tool_calls 规范化与 format_message 转发。
+Consequences: CLI、交互确认、公开字段和配置语义保持兼容；core 与 legacy loop 存在有意重复，作为兼容边界保留。新增工具/策略优先基于 core，不以修改 legacy loop 为前置。

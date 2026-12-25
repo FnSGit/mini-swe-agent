@@ -1,7 +1,7 @@
 use crate::{
     AgentEvent, CancelToken, ContextInput, ContextPolicy, Environment, EventSink, FormatError,
-    Message, Model, RunLimits, RunPhase, StandardLimits, StreamSink, TemplateRenderer, ToolCall,
-    ToolContext, ToolRegistry, ToolResult,
+    Message, Model, RunLimits, RunPhase, StandardLimits, StreamSink, TemplateRenderer, ToolContext,
+    ToolError, ToolRegistry, ToolResult,
 };
 use anyhow::{Context, Result};
 use futures_util::future::join_all;
@@ -107,9 +107,13 @@ impl AgentRuntimeBuilder {
             env: self.env,
             tools: self.tools.context("tools are required")?,
             context: self.context.context("context policy is required")?,
-            limits: self
-                .limits
-                .unwrap_or_else(|| Box::new(StandardLimits::default())),
+            limits: self.limits.unwrap_or_else(|| {
+                Box::new(StandardLimits {
+                    step_limit: self.config.step_limit,
+                    cost_limit: self.config.cost_limit,
+                    wall_time_limit_seconds: self.config.wall_time_limit_seconds,
+                })
+            }),
             events: self
                 .events
                 .unwrap_or_else(|| Arc::new(crate::NoopEventSink)),
@@ -321,7 +325,6 @@ impl AgentRuntime {
             self.add_messages(vec![message.clone()]);
             return Ok(message);
         }
-        self.n_calls += 1;
         let template_vars = self.get_template_vars(&json!({}));
         let input = ContextInput {
             messages: &self.messages,
@@ -329,6 +332,11 @@ impl AgentRuntime {
             template_vars: &template_vars,
         };
         let context_result = self.context.prepare(input, self.model.as_ref()).await?;
+        if self.cancel.is_cancelled() {
+            let message = crate::limits::exit_message("Cancelled", "Cancelled", "");
+            self.add_messages(vec![message.clone()]);
+            return Ok(message);
+        }
         if let Some(response) = context_result.summary_response {
             self.n_calls += 1;
             self.cost += response
@@ -343,6 +351,12 @@ impl AgentRuntime {
         self.events.on_event(&AgentEvent::ModelRequest {
             message_count: context_result.messages.len(),
         });
+        if self.cancel.is_cancelled() {
+            let message = crate::limits::exit_message("Cancelled", "Cancelled", "");
+            self.add_messages(vec![message.clone()]);
+            return Ok(message);
+        }
+        self.n_calls += 1;
         let message = if self.config.stream {
             let sink = self.stream_sink.clone();
             if let Some(sink) = sink.as_ref() {
@@ -380,16 +394,11 @@ impl AgentRuntime {
             .get("cost")
             .and_then(Value::as_f64)
             .unwrap_or(0.0);
+        let tool_calls = message.tool_calls()?;
         self.add_messages(vec![message.clone()]);
         self.phase = if message.role == "exit" {
             RunPhase::Finished
-        } else if message.tool_calls().is_empty()
-            && message
-                .extra
-                .get("actions")
-                .and_then(Value::as_array)
-                .is_none_or(|actions| actions.is_empty())
-        {
+        } else if tool_calls.is_empty() {
             RunPhase::Running
         } else {
             RunPhase::AwaitingTools
@@ -398,7 +407,7 @@ impl AgentRuntime {
     }
 
     pub async fn execute_message_tools(&mut self, message: Message) -> Result<Vec<Message>> {
-        let calls = self.tool_calls(&message);
+        let calls = message.tool_calls()?;
         if calls.is_empty() {
             return Ok(Vec::new());
         }
@@ -407,17 +416,29 @@ impl AgentRuntime {
             let added = self.add_messages(vec![exit]);
             return Ok(added);
         }
+        for call in &calls {
+            self.tools
+                .validate(call)
+                .map_err(|error| anyhow::Error::from(FormatError::new(error.to_string())))?;
+        }
         let context = ToolContext {
             cancel: self.cancel.clone(),
             ..Default::default()
         };
         let outcomes = if self.config.parallel_tool_calls && calls.len() > 1 {
             let tools = &self.tools;
+            let cancel = self.cancel.clone();
             let futures = calls.iter().map(|call| {
                 let events = self.events.clone();
                 events.on_event(&AgentEvent::ToolCallStarted { call: call.clone() });
                 let context = context.clone();
-                async move { tools.execute(call, &context).await }
+                let cancel = cancel.clone();
+                async move {
+                    if cancel.is_cancelled() {
+                        return Err(ToolError::new("Cancelled"));
+                    }
+                    tools.execute(call, &context).await
+                }
             });
             join_all(futures).await
         } else {
@@ -426,9 +447,7 @@ impl AgentRuntime {
                 self.events
                     .on_event(&AgentEvent::ToolCallStarted { call: call.clone() });
                 if self.cancel.is_cancelled() {
-                    let exit = crate::limits::exit_message("Cancelled", "Cancelled", "");
-                    let added = self.add_messages(vec![exit]);
-                    return Ok(added);
+                    break;
                 }
                 let result = self.tools.execute(call, &context).await;
                 outcomes.push(result);
@@ -436,15 +455,18 @@ impl AgentRuntime {
             outcomes
         };
         let mut results = Vec::with_capacity(outcomes.len());
+        let mut first_error = None;
         for (index, result) in outcomes.into_iter().enumerate() {
-            if self.cancel.is_cancelled() {
-                let exit = crate::limits::exit_message("Cancelled", "Cancelled", "");
-                let added = self.add_messages(vec![exit]);
-                return Ok(added);
-            }
             let call = calls[index].clone();
-            let result = result
-                .map_err(|error| -> anyhow::Error { FormatError::new(error.to_string()).into() })?;
+            let result = match result {
+                Ok(result) => result,
+                Err(error) => {
+                    first_error.get_or_insert_with(|| {
+                        anyhow::Error::from(FormatError::new(error.to_string()))
+                    });
+                    continue;
+                }
+            };
             self.events.on_event(&AgentEvent::ToolResult {
                 call: call.clone(),
                 result: result.clone(),
@@ -456,40 +478,26 @@ impl AgentRuntime {
             }
             results.push(result);
         }
+        if self.cancel.is_cancelled() {
+            let vars = self.get_template_vars(&json!({}));
+            let observations = self.formatter.format(&message, &results, &vars);
+            self.add_messages(observations);
+            let exit = crate::limits::exit_message("Cancelled", "Cancelled", "");
+            let added = self.add_messages(vec![exit]);
+            return Ok(added);
+        }
+        if let Some(error) = first_error {
+            let vars = self.get_template_vars(&json!({}));
+            let observations = self.formatter.format(&message, &results, &vars);
+            self.add_messages(observations);
+            self.phase = RunPhase::Running;
+            return Err(error);
+        }
         let vars = self.get_template_vars(&json!({}));
         let observations = self.formatter.format(&message, &results, &vars);
         let added = self.add_messages(observations);
         self.phase = RunPhase::Running;
         Ok(added)
-    }
-
-    fn tool_calls(&self, message: &Message) -> Vec<ToolCall> {
-        if !message.tool_calls().is_empty() {
-            return message.tool_calls();
-        }
-        message
-            .extra
-            .get("actions")
-            .and_then(Value::as_array)
-            .map(|actions| {
-                actions
-                    .iter()
-                    .map(|action| ToolCall {
-                        id: action
-                            .get("tool_call_id")
-                            .and_then(Value::as_str)
-                            .map(str::to_string),
-                        name: "bash".into(),
-                        arguments: json!({
-                            "command": action
-                                .get("command")
-                                .and_then(Value::as_str)
-                                .unwrap_or_default()
-                        }),
-                    })
-                    .collect()
-            })
-            .unwrap_or_default()
     }
 
     pub fn handle_step_error(&mut self, error: anyhow::Error) -> Result<()> {
@@ -501,6 +509,7 @@ impl AgentRuntime {
             self.add_messages(vec![
                 Message::new("user", json!(format_error.message)).with_extra(extra),
             ]);
+            self.phase = RunPhase::Running;
             let limit = self.config.max_consecutive_format_errors;
             if limit > 0 && self.n_consecutive_format_errors >= limit {
                 self.add_messages(vec![crate::limits::exit_message(

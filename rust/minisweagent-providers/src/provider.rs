@@ -174,7 +174,7 @@ impl ProviderModel {
         text_only: bool,
         stream: bool,
     ) -> Result<Value> {
-        self.request_body_with_tools(messages, &[], kwargs, text_only, stream)
+        self.request_body_with_tools(messages, &[bash_tool_spec()], kwargs, text_only, stream)
     }
 
     fn request_body_with_tools(
@@ -195,11 +195,7 @@ impl ProviderModel {
                 );
                 // query_text keeps tools declared (needed for tool-call history) but forbids calls,
                 // matching the original litellm model.
-                let tool_specs = if tools.is_empty() {
-                    vec![bash_tool_spec()]
-                } else {
-                    tools.to_vec()
-                };
+                let tool_specs = tools;
                 body.insert(
                     "tools".into(),
                     Value::Array(
@@ -239,11 +235,7 @@ impl ProviderModel {
                 }
                 body.insert("messages".into(), Value::Array(api_messages));
                 if !text_only {
-                    let tool_specs = if tools.is_empty() {
-                        vec![bash_tool_spec()]
-                    } else {
-                        tools.to_vec()
-                    };
+                    let tool_specs = tools;
                     body.insert(
                         "tools".into(),
                         Value::Array(

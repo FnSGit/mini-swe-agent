@@ -1283,6 +1283,7 @@ dependencies = [
  "crossterm",
  "futures-util",
  "libc",
+ "llm-stream",
  "minijinja",
  "minisweagent-core",
  "minisweagent-envs",

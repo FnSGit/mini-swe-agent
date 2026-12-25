@@ -55,17 +55,21 @@ impl ToolCall {
 }
 
 impl Message {
-    pub fn tool_calls(&self) -> Vec<ToolCall> {
-        self.extra
+    pub fn tool_calls(&self) -> Result<Vec<ToolCall>, FormatError> {
+        let Some(value) = self
+            .extra
             .get("tool_calls")
-            .and_then(Value::as_array)
-            .map(|calls| {
-                calls
-                    .iter()
-                    .filter_map(|call| ToolCall::from_value(call).ok())
-                    .collect()
-            })
-            .unwrap_or_default()
+            .or_else(|| self.fields.get("tool_calls"))
+        else {
+            return Ok(Vec::new());
+        };
+        let calls = value
+            .as_array()
+            .ok_or_else(|| FormatError::new("tool_calls must be an array"))?;
+        if calls.is_empty() {
+            return Ok(Vec::new());
+        }
+        parse_tool_calls(calls)
     }
 }
 
@@ -188,6 +192,9 @@ pub struct ToolContext {
 #[async_trait]
 pub trait Tool: Send + Sync {
     fn spec(&self) -> ToolSpec;
+    fn validate(&self, _call: &ToolCall) -> Result<(), ToolError> {
+        Ok(())
+    }
     async fn execute(&self, call: &ToolCall, ctx: &ToolContext) -> Result<ToolResult, ToolError>;
 }
 
@@ -213,6 +220,18 @@ impl ToolRegistry {
 
     pub fn specs(&self) -> Vec<ToolSpec> {
         self.tools.values().map(|tool| tool.spec()).collect()
+    }
+
+    pub fn contains(&self, name: &str) -> bool {
+        self.tools.contains_key(name)
+    }
+
+    pub fn validate(&self, call: &ToolCall) -> Result<(), ToolError> {
+        let tool = self
+            .tools
+            .get(&call.name)
+            .ok_or_else(|| ToolError::new(format!("Unknown tool '{}'.", call.name)))?;
+        tool.validate(call)
     }
 
     pub async fn execute(

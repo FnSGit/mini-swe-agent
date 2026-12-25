@@ -8,7 +8,9 @@ description = "Compatibility facade for the mini-SWE-agent Rust runtime"
 
 [features]
 default = ["cli"]
-cli = ["minisweagent-compat/cli"]
+cli = ["providers", "envs", "minisweagent-compat/cli"]
+providers = ["minisweagent-compat/providers"]
+envs = ["minisweagent-compat/envs"]
 
 [lib]
 name = "minisweagent_rs"

@@ -376,6 +376,301 @@ async fn unknown_tool_is_reported_as_a_format_error() {
             .is_some_and(|text| text.contains("Unknown tool 'echo'."))
     }));
 }
+struct SequenceModel {
+    messages: Mutex<std::collections::VecDeque<Message>>,
+}
+
+#[async_trait]
+impl Model for SequenceModel {
+    async fn query(&self, _messages: &[Message], _kwargs: &Value) -> anyhow::Result<Message> {
+        Ok(self
+            .messages
+            .lock()
+            .unwrap()
+            .pop_front()
+            .unwrap_or_else(|| {
+                let mut extra = serde_json::Map::new();
+                extra.insert("exit_status".into(), json!("EndTurn"));
+                extra.insert("submission".into(), json!(""));
+                Message::new("exit", json!("done")).with_extra(extra)
+            }))
+    }
+
+    async fn query_text(&self, _messages: &[Message]) -> anyhow::Result<Message> {
+        Ok(Message::new("assistant", json!("summary")))
+    }
+
+    fn context_window(&self) -> usize {
+        128_000
+    }
+
+    fn get_template_vars(&self) -> Value {
+        json!({})
+    }
+
+    fn serialize(&self) -> Value {
+        json!({})
+    }
+}
+
+struct CancelOnRequest(CancelToken);
+
+impl EventSink for CancelOnRequest {
+    fn on_event(&self, event: &AgentEvent) {
+        if matches!(event, AgentEvent::ModelRequest { .. }) {
+            self.0.cancel();
+        }
+    }
+}
+
+struct CancelOnToolStart(CancelToken);
+
+impl EventSink for CancelOnToolStart {
+    fn on_event(&self, event: &AgentEvent) {
+        if matches!(event, AgentEvent::ToolCallStarted { .. }) {
+            self.0.cancel();
+        }
+    }
+}
+struct CountingTool {
+    name: String,
+    calls: Arc<std::sync::atomic::AtomicUsize>,
+}
+
+#[async_trait]
+impl Tool for CountingTool {
+    fn spec(&self) -> ToolSpec {
+        ToolSpec {
+            name: self.name.clone(),
+            description: "Count calls".into(),
+            input_schema: json!({"type": "object"}),
+        }
+    }
+
+    async fn execute(&self, _call: &ToolCall, _ctx: &ToolContext) -> Result<ToolResult, ToolError> {
+        self.calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        Ok(ToolResult {
+            output: "ok".into(),
+            returncode: 0,
+            exception_info: String::new(),
+            submitted: None,
+            metadata: json!({}),
+        })
+    }
+}
+
+#[tokio::test]
+async fn run_config_limits_apply_without_explicit_limits() {
+    let mut runtime = AgentRuntime::builder(Arc::new(LoopModel), Arc::new(UnusedEnvironment))
+        .tools(ToolRegistry::new())
+        .context(Box::new(FullContext))
+        .renderer(Arc::new(PlainRenderer))
+        .formatter(Arc::new(PlainFormatter))
+        .config(RunConfig {
+            step_limit: 1,
+            ..Default::default()
+        })
+        .build()
+        .unwrap();
+    let outcome = tokio::time::timeout(
+        std::time::Duration::from_secs(1),
+        runtime.run("task", json!({})),
+    )
+    .await
+    .expect("RunConfig step limit must stop the loop")
+    .unwrap();
+    assert_eq!(outcome["exit_status"], "LimitsExceeded");
+    assert_eq!(runtime.n_calls, 1);
+}
+
+#[tokio::test]
+async fn top_level_tool_calls_are_parsed_and_damage_is_a_format_error() {
+    let damaged = Message::from_value(json!({
+        "role": "assistant",
+        "content": "",
+        "tool_calls": [{
+            "id": "call_1",
+            "function": {"name": "echo", "arguments": "{"}
+        }]
+    }))
+    .unwrap();
+    let mut runtime = runtime_with(
+        Arc::new(SequenceModel {
+            messages: Mutex::new(vec![damaged].into()),
+        }),
+        ToolRegistry::new(),
+        Box::new(StandardLimits::default()),
+        CancelToken::default(),
+        Arc::new(RecordingEvents::default()),
+    );
+    let outcome = runtime.run("task", json!({})).await.unwrap();
+    assert_eq!(outcome["exit_status"], "EndTurn");
+    assert!(runtime.messages.iter().any(|message| {
+        message
+            .content
+            .as_str()
+            .is_some_and(|text| text.contains("Error parsing tool call arguments"))
+    }));
+}
+
+#[tokio::test]
+async fn cancellation_from_model_request_event_prevents_the_call() {
+    let cancel = CancelToken::default();
+    let mut runtime = runtime_with(
+        Arc::new(LoopModel),
+        ToolRegistry::new(),
+        Box::new(StandardLimits::default()),
+        cancel.clone(),
+        Arc::new(CancelOnRequest(cancel)),
+    );
+    let outcome = runtime.run("task", json!({})).await.unwrap();
+    assert_eq!(outcome["exit_status"], "Cancelled");
+    assert_eq!(runtime.n_calls, 0);
+}
+
+#[tokio::test]
+async fn cancellation_from_tool_start_event_prevents_dispatch() {
+    let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let mut tools = ToolRegistry::new();
+    tools.register(CountingTool {
+        name: "echo".into(),
+        calls: calls.clone(),
+    });
+    let message = Message::new("assistant", json!("")).with_extra(serde_json::Map::from_iter([(
+        "tool_calls".into(),
+        json!([{"id": "call_1", "function": {"name": "echo", "arguments": "{}"}}]),
+    )]));
+    let cancel = CancelToken::default();
+    let mut runtime = runtime_with(
+        Arc::new(SequenceModel {
+            messages: Mutex::new(vec![message].into()),
+        }),
+        tools,
+        Box::new(StandardLimits::default()),
+        cancel.clone(),
+        Arc::new(CancelOnToolStart(cancel)),
+    );
+    let outcome = runtime.run("task", json!({})).await.unwrap();
+    assert_eq!(outcome["exit_status"], "Cancelled");
+    assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 0);
+}
+#[tokio::test]
+async fn unknown_tool_batch_is_rejected_before_side_effects() {
+    let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let mut tools = ToolRegistry::new();
+    tools.register(CountingTool {
+        name: "echo".into(),
+        calls: calls.clone(),
+    });
+    let message = Message::new("assistant", json!("")).with_extra(serde_json::Map::from_iter([(
+        "tool_calls".into(),
+        json!([
+            {"id": "call_1", "function": {"name": "echo", "arguments": "{}"}},
+            {"id": "call_2", "function": {"name": "missing", "arguments": "{}"}}
+        ]),
+    )]));
+    let mut runtime = runtime_with(
+        Arc::new(SequenceModel {
+            messages: Mutex::new(vec![message].into()),
+        }),
+        tools,
+        Box::new(StandardLimits::default()),
+        CancelToken::default(),
+        Arc::new(RecordingEvents::default()),
+    );
+    let outcome = runtime.run("task", json!({})).await.unwrap();
+    assert_eq!(outcome["exit_status"], "EndTurn");
+    assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 0);
+    assert!(runtime.messages.iter().any(|message| {
+        message
+            .content
+            .as_str()
+            .is_some_and(|text| text.contains("Unknown tool 'missing'."))
+    }));
+}
+
+#[tokio::test]
+async fn core_does_not_execute_legacy_actions() {
+    let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let mut tools = ToolRegistry::new();
+    tools.register(CountingTool {
+        name: "bash".into(),
+        calls: calls.clone(),
+    });
+    let message = Message::new("assistant", json!("")).with_extra(serde_json::Map::from_iter([(
+        "actions".into(),
+        json!([{"command": "echo hi", "tool_call_id": "call_1"}]),
+    )]));
+    let mut runtime = runtime_with(
+        Arc::new(SequenceModel {
+            messages: Mutex::new(vec![message].into()),
+        }),
+        tools,
+        Box::new(StandardLimits::default()),
+        CancelToken::default(),
+        Arc::new(RecordingEvents::default()),
+    );
+    let outcome = runtime.run("task", json!({})).await.unwrap();
+    assert_eq!(outcome["exit_status"], "EndTurn");
+    assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 0);
+}
+
+struct FailingTool;
+
+#[async_trait]
+impl Tool for FailingTool {
+    fn spec(&self) -> ToolSpec {
+        ToolSpec {
+            name: "fail".into(),
+            description: "Fail".into(),
+            input_schema: json!({"type": "object"}),
+        }
+    }
+
+    async fn execute(&self, _call: &ToolCall, _ctx: &ToolContext) -> Result<ToolResult, ToolError> {
+        Err(ToolError::new("boom"))
+    }
+}
+
+#[tokio::test]
+async fn tool_failure_keeps_completed_observations_and_clears_pending_phase() {
+    let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let mut tools = ToolRegistry::new();
+    tools.register(CountingTool {
+        name: "echo".into(),
+        calls: calls.clone(),
+    });
+    tools.register(FailingTool);
+    let message = Message::new("assistant", json!("")).with_extra(serde_json::Map::from_iter([(
+        "tool_calls".into(),
+        json!([
+            {"id": "call_1", "function": {"name": "echo", "arguments": "{}"}},
+            {"id": "call_2", "function": {"name": "fail", "arguments": "{}"}}
+        ]),
+    )]));
+    let mut runtime = runtime_with(
+        Arc::new(SequenceModel {
+            messages: Mutex::new(vec![message].into()),
+        }),
+        tools,
+        Box::new(StandardLimits::default()),
+        CancelToken::default(),
+        Arc::new(RecordingEvents::default()),
+    );
+    runtime.start("task", json!({})).unwrap();
+    let error = runtime.step().await.unwrap_err();
+    assert!(error.to_string().contains("boom"));
+    assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 1);
+    assert!(
+        runtime
+            .messages
+            .iter()
+            .any(|message| message.content == json!("ok"))
+    );
+    runtime.handle_step_error(error).unwrap();
+    assert_eq!(runtime.phase, minisweagent_core::RunPhase::Running);
+}
+
 struct BarrierTool {
     barrier: Arc<tokio::sync::Barrier>,
 }

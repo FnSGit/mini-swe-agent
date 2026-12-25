@@ -50,4 +50,4 @@ All routed through `rust/app` (`front_door_cli` → `units/minisweagent.rs` → 
 
 ## Open questions
 
-None. ADR-001 through ADR-034 record the accepted decisions.
+None. ADR-001 through ADR-035 record the accepted decisions.
