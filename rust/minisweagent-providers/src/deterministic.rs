@@ -79,7 +79,7 @@ impl minisweagent_core::Model for DeterministicModel {
         &self,
         messages: &[Message],
         kwargs: &Value,
-        on_token: &mut dyn crate::stream::TokenSink,
+        on_token: &mut dyn llm_stream::TokenSink,
     ) -> Result<Message> {
         let message = self.query(messages, kwargs).await?;
         if let Some(text) = message.content.as_str() {

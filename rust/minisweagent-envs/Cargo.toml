@@ -6,15 +6,24 @@ rust-version = "1.97"
 publish = false
 description = "Execution environments for mini-SWE-agent"
 
+[features]
+default = ["local", "docker", "singularity", "bubblewrap", "contree", "swerex"]
+local = ["dep:wait-timeout"]
+docker = ["dep:wait-timeout"]
+singularity = ["dep:wait-timeout"]
+bubblewrap = ["dep:wait-timeout"]
+contree = ["dep:base64", "dep:reqwest", "dep:url"]
+swerex = ["dep:reqwest", "dep:uuid", "dep:wait-timeout"]
+
 [dependencies]
 anyhow = "1"
 async-trait = "0.1"
-base64 = "0.22"
+base64 = { version = "0.22", optional = true }
 libc = "0.2"
 minisweagent-core = { path = "../minisweagent-core" }
-reqwest = { version = "0.13", default-features = false, features = ["blocking", "json", "rustls"] }
+reqwest = { version = "0.13", default-features = false, features = ["blocking", "json", "rustls"], optional = true }
 serde_json = { version = "1", features = ["preserve_order"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"] }
-url = "2"
-uuid = { version = "1", features = ["v4"] }
-wait-timeout = "0.2"
+url = { version = "2", optional = true }
+uuid = { version = "1", features = ["v4"], optional = true }
+wait-timeout = { version = "0.2", optional = true }

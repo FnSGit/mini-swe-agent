@@ -138,14 +138,19 @@ pub fn startup() {
         .map(|value| !value.is_empty())
         .unwrap_or(false);
     if !silent {
-        let width = crate::cli::logging::console_width();
         let text = format!(
             "This is mini-swe-agent version 3.1.0.\nCheck the v2 migration guide at https://klieret.short.gy/mini-v2-migration\nLoading global config from '{}'",
             file.display()
         );
-        for line in crate::cli::logging::wrap_console(&text, width) {
-            println!("{line}");
+        #[cfg(feature = "cli")]
+        {
+            let width = crate::cli::logging::console_width();
+            for line in crate::cli::logging::wrap_console(&text, width) {
+                println!("{line}");
+            }
         }
+        #[cfg(not(feature = "cli"))]
+        println!("{text}");
     }
     load_dotenv_file(&file, false);
 }

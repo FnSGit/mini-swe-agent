@@ -11,11 +11,7 @@ use serde_json::{Map, Value, json};
 use std::sync::Mutex;
 use std::time::SystemTime;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum CostTracking {
-    Default,
-    IgnoreErrors,
-}
+pub use crate::CostTracking;
 
 #[derive(Clone, Debug)]
 pub struct SextantModelConfig {

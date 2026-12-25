@@ -1,16 +1,10 @@
-pub mod agent;
-pub mod benchmark;
-pub mod cli;
-pub mod config;
-pub mod context;
-pub mod environment;
-pub mod inspector;
-pub mod model;
-pub mod port;
-pub mod trajectory;
-
+pub use minisweagent_compat::{agent, config, context, environment, model, trajectory};
+#[cfg(feature = "cli")]
+pub use minisweagent_compat::{benchmark, cli, inspector, port};
 pub use minisweagent_core::{
-    AgentEvent, AgentRuntime, CancelToken, ContextPolicy, EventSink, Model as CoreModel,
-    NoopEventSink, ObservationFormatter, RunConfig, RunLimits, RunPhase, StandardLimits,
-    TemplateRenderer, Tool, ToolCall, ToolContext, ToolError, ToolRegistry, ToolResult, ToolSpec,
+    Action, AgentEvent, AgentRuntime, CancelToken, ContextInput, ContextPolicy, ContextResult,
+    Environment, EventSink, ExecOptions, ExecutionOutput, FormatError, JsonMap, Message,
+    Model as CoreModel, NoopEventSink, ObservationFormatter, RunConfig, RunLimits, RunPhase,
+    StandardLimits, StreamSink, TemplateRenderer, Tool, ToolCall, ToolContext, ToolError,
+    ToolRegistry, ToolResult, ToolSpec, parse_tool_calls, tool_calls_to_value,
 };

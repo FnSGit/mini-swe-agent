@@ -1,19 +1,33 @@
 //! LLM provider implementations for the mini-SWE-agent runtime.
 
-pub mod deterministic;
 pub mod legacy;
-pub mod provider;
-pub mod sextant;
 pub mod stats;
+
+#[cfg(feature = "deterministic")]
+pub mod deterministic;
+#[cfg(any(feature = "openai", feature = "anthropic"))]
+pub mod provider;
+#[cfg(feature = "sextant")]
+pub mod sextant;
+#[cfg(any(feature = "sextant", feature = "openai", feature = "anthropic"))]
 pub mod stream;
 
+#[cfg(feature = "deterministic")]
 pub use deterministic::{DeterministicModel, DeterministicModelConfig};
 pub use legacy::{
     Action, DEFAULT_OBSERVATION_TEMPLATE, actions_from_tool_calls, actions_to_value, bash_tool_spec,
 };
+#[cfg(any(feature = "openai", feature = "anthropic"))]
 pub use provider::{ModelPricing, ProviderModel, ProviderModelConfig, ProviderProtocol};
-pub use sextant::{CostTracking, SextantModel, SextantModelConfig};
+#[cfg(feature = "sextant")]
+pub use sextant::{SextantModel, SextantModelConfig};
 pub use stats::{ModelStats, SharedModelStats, shared_stats};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CostTracking {
+    Default,
+    IgnoreErrors,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ThinkingLevel {
