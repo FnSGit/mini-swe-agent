@@ -229,3 +229,9 @@ Status: accepted (2026-12-25)
 Context: mini-SWE-agent 与 sextant 都需要 SSE 解析和 OpenAI/Anthropic/Responses 增量响应组装；重复实现会反复踩 UTF-8 跨 chunk、多行 data、工具参数分片、usage 尾帧等相同问题。
 Decision: 抽取独立公共 crate `llm-stream`（https://github.com/FnSGit/llm-stream，tag `v0.1.0`），包含 `SseParser`、`SseEvent`、`TokenSink` 与三个协议 accumulator；sextant 与 mini-SWE-agent 均通过 git tag 依赖。sextant 的 `convert::SseEvent` 与 `proxy::streaming::SseParser` 改为重导出，错误通过 `From<StreamError>` 映射到 `AppError::Streaming`。
 Consequences: SSE 底层修复只需在 `llm-stream` 发版并升级 tag；core 不依赖 sextant server/db/web；公共 crate 保持无 HTTP/异步运行时依赖。
+
+## ADR-034: core/providers/envs/compat/facade 分层
+Status: accepted (2026-12-25)
+Context: 现有 `minisweagent-rs` 同时包含 agent loop、provider、environment、CLI、benchmark、inspector 与 Python 兼容格式，外部项目无法只依赖最小 runtime。
+Decision: 新建 `minisweagent-core`（Tool/Model/Environment/ContextPolicy/AgentRuntime/Event/RunLimits/CancelToken）、`minisweagent-providers`、`minisweagent-envs`、`minisweagent-compat`；`minisweagent-rs` 保留为 facade。core 不依赖 reqwest/clap/ratatui/parquet/libc；providers/envs 按 provider/environment feature 门控；compat 的 `cli` feature 控制 CLI、benchmark、inspector 及其重依赖，默认保持完整能力。
+Consequences: 外部项目可只依赖 core；现有 import 与 CLI 行为不变。compat 当前用单一 `cli` umbrella feature，因为 CLI、benchmark、inspector 互相引用；后续如需独立门控须先拆开这些内部耦合。provider 的 legacy trajectory helpers 暂留 providers，避免 provider→compat 循环依赖。

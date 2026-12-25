@@ -215,6 +215,36 @@ async fn runtime_executes_non_bash_tool_and_emits_lifecycle_events() {
             .iter()
             .any(|event| matches!(event, AgentEvent::RunFinished { .. }))
     );
+    let order = recorded
+        .iter()
+        .map(|event| match event {
+            AgentEvent::RunStarted { .. } => "run_started",
+            AgentEvent::ModelRequest { .. } => "model_request",
+            AgentEvent::ModelResponse { .. } => "model_response",
+            AgentEvent::ToolCallStarted { .. } => "tool_started",
+            AgentEvent::ToolResult { .. } => "tool_result",
+            AgentEvent::MessageAdded { .. } => "message_added",
+            AgentEvent::RunFinished { .. } => "run_finished",
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(
+        order,
+        vec![
+            "run_started",
+            "message_added",
+            "message_added",
+            "model_request",
+            "model_response",
+            "message_added",
+            "tool_started",
+            "tool_result",
+            "message_added",
+            "model_request",
+            "model_response",
+            "message_added",
+            "run_finished",
+        ]
+    );
 }
 struct LoopModel;
 
@@ -345,4 +375,102 @@ async fn unknown_tool_is_reported_as_a_format_error() {
             .as_str()
             .is_some_and(|text| text.contains("Unknown tool 'echo'."))
     }));
+}
+struct BarrierTool {
+    barrier: Arc<tokio::sync::Barrier>,
+}
+
+#[async_trait]
+impl Tool for BarrierTool {
+    fn spec(&self) -> ToolSpec {
+        ToolSpec {
+            name: "barrier".into(),
+            description: "Wait for both calls".into(),
+            input_schema: json!({"type": "object"}),
+        }
+    }
+
+    async fn execute(&self, _call: &ToolCall, _ctx: &ToolContext) -> Result<ToolResult, ToolError> {
+        self.barrier.wait().await;
+        Ok(ToolResult {
+            output: "released".into(),
+            returncode: 0,
+            exception_info: String::new(),
+            submitted: None,
+            metadata: json!({}),
+        })
+    }
+}
+
+struct ParallelModel {
+    calls: Mutex<u32>,
+}
+
+#[async_trait]
+impl Model for ParallelModel {
+    async fn query(&self, _messages: &[Message], _kwargs: &Value) -> anyhow::Result<Message> {
+        let mut calls = self.calls.lock().unwrap();
+        *calls += 1;
+        let mut extra = serde_json::Map::new();
+        if *calls == 1 {
+            extra.insert(
+                "tool_calls".into(),
+                json!([
+                    {"id": "call_1", "function": {"name": "barrier", "arguments": "{}"}},
+                    {"id": "call_2", "function": {"name": "barrier", "arguments": "{}"}}
+                ]),
+            );
+            Ok(Message::new("assistant", json!("")).with_extra(extra))
+        } else {
+            extra.insert("exit_status".into(), json!("EndTurn"));
+            extra.insert("submission".into(), json!(""));
+            Ok(Message::new("exit", json!("done")).with_extra(extra))
+        }
+    }
+
+    async fn query_text(&self, _messages: &[Message]) -> anyhow::Result<Message> {
+        Ok(Message::new("assistant", json!("summary")))
+    }
+
+    fn context_window(&self) -> usize {
+        128_000
+    }
+
+    fn get_template_vars(&self) -> Value {
+        json!({})
+    }
+
+    fn serialize(&self) -> Value {
+        json!({})
+    }
+}
+
+#[tokio::test]
+async fn parallel_tools_start_before_either_completes() {
+    let barrier = Arc::new(tokio::sync::Barrier::new(2));
+    let mut tools = ToolRegistry::new();
+    tools.register(BarrierTool {
+        barrier: barrier.clone(),
+    });
+    let mut runtime = runtime_with(
+        Arc::new(ParallelModel {
+            calls: Mutex::new(0),
+        }),
+        tools,
+        Box::new(StandardLimits::default()),
+        CancelToken::default(),
+        Arc::new(RecordingEvents::default()),
+    );
+    runtime.config = RunConfig {
+        parallel_tool_calls: true,
+        ..Default::default()
+    };
+    let outcome = tokio::time::timeout(
+        std::time::Duration::from_secs(1),
+        runtime.run("task", json!({})),
+    )
+    .await
+    .expect("parallel tools must not deadlock")
+    .unwrap();
+    assert_eq!(outcome["exit_status"], "EndTurn");
 }

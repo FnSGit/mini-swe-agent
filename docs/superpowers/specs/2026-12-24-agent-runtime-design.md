@@ -4,7 +4,7 @@
 - 分支：`blunt/dev-rust`
 - Worktree：`/home/fengshuai/orca/workspaces/mini-swe-agent/blunt-dev-rust`
 - 基线：`e7426dc`（Rust 端口已 lift，纯 Rust，无 Python fallback）
-- 状态：设计稿；2026-12-25 已在现有 crate 实现流式 token、并行工具与 session checkpoint/resume（ADR-032），crate 拆分仍按 Phase 1-3 推进
+- 状态：Phase 1-5 已实现（2026-12-25）；core/providers/envs/compat/facade 拆分、feature gates、外部 core 嵌入示例与回归验证均完成
 - 关联文档：`docs/superpowers/specs/2026-12-23-rust-port-design.md`、`rust/README.md`、`rust/DECISIONS.md`
 
 ## 1. 背景与意图
@@ -378,6 +378,7 @@ pub enum AgentEvent {
 - 现有 CLI、benchmark、inspector、配置与 Python 兼容 trajectory 全部由 compat 层提供，行为不回退。
 - 新增工具不需要修改 core agent loop；新增上下文策略不需要修改 core enum；新增模型协议不需要修改 agent loop。
 - 现有 83 个测试与 39 个录制用例持续通过。
+- 当前 workspace 102 个测试、39/39 replay、39/39 drift 用例匹配；外部 core 嵌入示例可编译运行。
 
 ## 7. 风险与处理
 
@@ -411,7 +412,7 @@ pub enum AgentEvent {
 
 ## 9. 实施起点与当前进度
 
-2026-12-25：流式 token、并行工具、session checkpoint/resume 已在现有 `minisweagent-rs` 实现并接入 CLI；SSE 公共模块已抽取为 `llm-stream`，sextant 与 mini-SWE-agent 共用。下述 crate 拆分仍待实施。
+2026-12-25：流式 token、并行工具、session checkpoint/resume 已实现并接入 CLI；SSE 公共模块为 `llm-stream`，sextant 与 mini-SWE-agent 共用。Phase 1-5 的 crate 拆分、feature gates、运行时策略测试和外部 core 嵌入示例已完成。
 
 从 Phase 1 开始，不先动 provider/env/CLI：
 

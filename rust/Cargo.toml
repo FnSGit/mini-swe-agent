@@ -1,5 +1,5 @@
 [workspace]
-members = ["app", "minisweagent-compat", "minisweagent-core", "minisweagent-envs", "minisweagent-providers", "minisweagent-rs"]
+members = ["app", "core-example", "minisweagent-compat", "minisweagent-core", "minisweagent-envs", "minisweagent-providers", "minisweagent-rs"]
 resolver = "3"
 
 [profile.release]

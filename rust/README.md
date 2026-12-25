@@ -2,7 +2,11 @@
 
 纯 Rust 实现的 mini-SWE-agent，不依赖 Python 运行时。包含：
 
-- `minisweagent-rs`：库 crate（agent、model、environment、context、config、trajectory、benchmark、inspector、CLI 分发）。
+- `minisweagent-core`：最小 agent runtime（Tool、Model、Environment、ContextPolicy、AgentRuntime、事件、限制、取消）。
+- `minisweagent-providers`：Sextant、OpenAI/Anthropic、deterministic 模型。
+- `minisweagent-envs`：local、docker、singularity、bubblewrap、contree、SWE-ReX。
+- `minisweagent-compat`：配置、Python 兼容 trajectory、CLI、benchmark、inspector、交互式 agent。
+- `minisweagent-rs`：兼容 facade，重导出上述 crate，保留旧 import 路径。
 - `mini-swe-agent` / `mini-inspector`：两个二进制（`rust/app`）。
 
 CLI 入口、参数、退出码、成功输出与 trajectory JSON 与原 Python 版兼容；设计决策见 `DECISIONS.md`，迁移状态与验证见 `HANDOFF.md`，模块映射见 `MAP.md`。
@@ -29,6 +33,33 @@ cargo test --workspace         # 运行全部测试
 ```bash
 cargo run --bin mini-swe-agent -- mini -t "Say hello" -y
 ```
+
+## Crate 架构与嵌入
+
+```text
+app → minisweagent-rs（facade）→ minisweagent-compat
+                                  ├→ minisweagent-providers → minisweagent-core
+                                  └→ minisweagent-envs     → minisweagent-core
+```
+
+外部项目只依赖 core 即可获得 agent loop、工具注册表、模型/环境/上下文接口、事件、限制和取消 token：
+
+```toml
+[dependencies]
+minisweagent-core = { path = "../rust/minisweagent-core" }
+```
+
+仓库内含可运行的外部嵌入示例：
+
+```bash
+cargo run --manifest-path rust/Cargo.toml -p minisweagent-core-example
+```
+
+Feature：
+
+- `minisweagent-providers`：`sextant`、`openai`、`anthropic`、`deterministic`，默认全部启用。
+- `minisweagent-envs`：`local`、`docker`、`singularity`、`bubblewrap`、`contree`、`swerex`，默认全部启用。
+- `minisweagent-compat` / `minisweagent-rs`：`cli`，默认启用；`--no-default-features` 不编译 CLI、benchmark、inspector 及其重依赖。
 
 ## 入口与用法
 
@@ -259,6 +290,8 @@ mini-swe-agent hello-world -t "Say hello" -m anthropic/claude-sonnet-4-5-2025092
 
 ## 作为 Rust 库使用
 
+需要现有 CLI/配置/trajectory 兼容 API 时使用 facade；自定义 agent runtime 优先只依赖 `minisweagent-core`（见上文嵌入示例）。
+
 ```toml
 [dependencies]
 minisweagent-rs = { path = "../rust/minisweagent-rs" }
@@ -298,7 +331,7 @@ async fn main() -> anyhow::Result<()> {
 }
 ```
 
-主要模块：`agent`、`model`（`DeterministicModel`、`SextantModel`、`SharedModelStats`）、`environment`、`context`、`config`、`trajectory`、`benchmark`、`inspector`、`cli`、`port`。
+Facade 主要模块：`agent`、`model`（`DeterministicModel`、`SextantModel`、`SharedModelStats`）、`environment`、`context`、`config`、`trajectory`、`benchmark`、`inspector`、`cli`、`port`；core 公共类型同时从 crate 根重导出。
 
 ## 常见问题
 
@@ -321,6 +354,9 @@ async fn main() -> anyhow::Result<()> {
 cargo fmt --manifest-path rust/Cargo.toml --all -- --check
 cargo clippy --manifest-path rust/Cargo.toml --workspace --all-targets -- -D warnings
 cargo test --manifest-path rust/Cargo.toml --workspace
+cargo tree --manifest-path rust/Cargo.toml -p minisweagent-core
+cargo check --manifest-path rust/Cargo.toml -p minisweagent-rs --no-default-features
+cargo run --manifest-path rust/Cargo.toml -p minisweagent-core-example
 ```
 
 差分回放（需要仓库根目录的 `reference/` 与 `.venv`）：
