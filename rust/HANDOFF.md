@@ -2,7 +2,7 @@
 
 Date: 2026-12-25
 Branch: `blunt/dev-rust`
-Latest commit: `dd3158f`
+Latest code commit: `98a40c9`
 Worktree: `/home/fengshuai/orca/workspaces/mini-swe-agent/blunt-dev-rust`
 Status: **lifted** — `rust/app` is a pure Rust app, no Python fallback. Streaming, parallel tools, session resume and the core/providers/envs/compat/facade split are implemented.
 
