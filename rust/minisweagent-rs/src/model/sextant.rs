@@ -1,6 +1,9 @@
 use crate::model::actions::{
     actions_to_value, bash_tool, format_observation_messages, parse_toolcall_actions,
 };
+use crate::model::stream::{
+    OpenAiChatAccumulator, ResponsesStreamAccumulator, consume_sse, is_event_stream,
+};
 use crate::model::{Model, SharedModelStats};
 use crate::trajectory::{JsonMap, Message};
 use anyhow::{Context, Result, bail};
@@ -123,7 +126,13 @@ impl SextantModel {
         )
     }
 
-    fn request_body(&self, messages: &[Message], kwargs: &Value, text_only: bool) -> Value {
+    fn request_body(
+        &self,
+        messages: &[Message],
+        kwargs: &Value,
+        text_only: bool,
+        stream: bool,
+    ) -> Value {
         let mut body = Map::new();
         body.insert(
             "model".into(),
@@ -172,6 +181,14 @@ impl SextantModel {
         if text_only {
             body.insert("tool_choice".into(), Value::String("none".into()));
         }
+        if stream {
+            body.insert("stream".into(), Value::Bool(true));
+            if self.config.model_kind != crate::model::ModelKind::Responses
+                && !body.contains_key("stream_options")
+            {
+                body.insert("stream_options".into(), json!({"include_usage": true}));
+            }
+        }
         Value::Object(body)
     }
 
@@ -195,6 +212,98 @@ impl SextantModel {
         let value: Value = serde_json::from_str(&text)
             .with_context(|| format!("sextant returned invalid JSON: {text}"))?;
         Ok((headers, value))
+    }
+
+    async fn send_stream(
+        &self,
+        path: &str,
+        body: Value,
+        on_token: &mut dyn crate::model::stream::TokenSink,
+    ) -> Result<(HeaderMap, Value)> {
+        let mut response = self
+            .client
+            .post(self.url(path))
+            .json(&body)
+            .send()
+            .await
+            .context("sextant request failed")?;
+        let status = response.status();
+        let headers = response.headers().clone();
+        if !status.is_success() {
+            let text = response
+                .text()
+                .await
+                .context("failed to read sextant error response")?;
+            bail!("sextant returned HTTP {status}: {text}");
+        }
+        if !is_event_stream(&headers) {
+            let text = response
+                .text()
+                .await
+                .context("failed to read sextant response")?;
+            let value: Value = serde_json::from_str(&text)
+                .with_context(|| format!("sextant returned invalid JSON: {text}"))?;
+            return Ok((headers, value));
+        }
+        let response_value = if self.config.model_kind == crate::model::ModelKind::Responses {
+            let mut accumulator = ResponsesStreamAccumulator::default();
+            consume_sse(&mut response, |_, data| {
+                Ok(accumulator.consume(data, on_token)?)
+            })
+            .await?;
+            accumulator.build_response()
+        } else {
+            let mut accumulator = OpenAiChatAccumulator::default();
+            consume_sse(&mut response, |_, data| {
+                if accumulator.consume(data, on_token)? {
+                    Ok(true)
+                } else {
+                    Ok(false)
+                }
+            })
+            .await?;
+            accumulator.build_response()
+        };
+        Ok((headers, response_value))
+    }
+
+    async fn process_response(&self, headers: HeaderMap, response: Value) -> Result<Message> {
+        let cost = self.calculate_cost(&response, &headers).await?;
+        self.stats.lock().unwrap().record(cost)?;
+        let message_value = if self.config.model_kind == crate::model::ModelKind::Responses {
+            response_to_message(&response).to_value()
+        } else {
+            response
+                .get("choices")
+                .and_then(Value::as_array)
+                .and_then(|choices| choices.first())
+                .context("response has no choices")?
+                .get("message")
+                .cloned()
+                .context("response choice has no message")?
+        };
+        let tool_calls = message_value
+            .get("tool_calls")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default();
+        let actions = parse_toolcall_actions(&tool_calls).map_err(|error| error.with_cost(cost))?;
+        let mut message = Message::from_value(message_value)?;
+        let mut extra = JsonMap::new();
+        extra.insert("actions".into(), actions_to_value(&actions));
+        extra.insert("response".into(), response);
+        extra.insert("cost".into(), json!(cost));
+        extra.insert(
+            "timestamp".into(),
+            json!(
+                SystemTime::now()
+                    .duration_since(SystemTime::UNIX_EPOCH)
+                    .map(|d| d.as_secs_f64())
+                    .unwrap_or(0.0)
+            ),
+        );
+        message.extra = extra;
+        Ok(message)
     }
 
     async fn calculate_cost(&self, response: &Value, headers: &HeaderMap) -> Result<f64> {
@@ -290,53 +399,34 @@ impl SextantModel {
 #[async_trait]
 impl Model for SextantModel {
     async fn query(&self, messages: &[Message], kwargs: &Value) -> Result<Message> {
-        let body = self.request_body(messages, kwargs, false);
+        let body = self.request_body(messages, kwargs, false, false);
         let path = if self.config.model_kind == crate::model::ModelKind::Responses {
             "/v1/responses"
         } else {
             "/v1/chat/completions"
         };
         let (headers, response) = self.send(path, body).await?;
-        let cost = self.calculate_cost(&response, &headers).await?;
-        self.stats.lock().unwrap().record(cost)?;
-        let message_value = if self.config.model_kind == crate::model::ModelKind::Responses {
-            response_to_message(&response).to_value()
+        self.process_response(headers, response).await
+    }
+
+    async fn query_stream(
+        &self,
+        messages: &[Message],
+        kwargs: &Value,
+        on_token: &mut dyn crate::model::stream::TokenSink,
+    ) -> Result<Message> {
+        let body = self.request_body(messages, kwargs, false, true);
+        let path = if self.config.model_kind == crate::model::ModelKind::Responses {
+            "/v1/responses"
         } else {
-            response
-                .get("choices")
-                .and_then(Value::as_array)
-                .and_then(|choices| choices.first())
-                .context("response has no choices")?
-                .get("message")
-                .cloned()
-                .context("response choice has no message")?
+            "/v1/chat/completions"
         };
-        let tool_calls = message_value
-            .get("tool_calls")
-            .and_then(Value::as_array)
-            .cloned()
-            .unwrap_or_default();
-        let actions = parse_toolcall_actions(&tool_calls).map_err(|error| error.with_cost(cost))?;
-        let mut message = Message::from_value(message_value)?;
-        let mut extra = JsonMap::new();
-        extra.insert("actions".into(), actions_to_value(&actions));
-        extra.insert("response".into(), response);
-        extra.insert("cost".into(), json!(cost));
-        extra.insert(
-            "timestamp".into(),
-            json!(
-                SystemTime::now()
-                    .duration_since(SystemTime::UNIX_EPOCH)
-                    .map(|d| d.as_secs_f64())
-                    .unwrap_or(0.0)
-            ),
-        );
-        message.extra = extra;
-        Ok(message)
+        let (headers, response) = self.send_stream(path, body, on_token).await?;
+        self.process_response(headers, response).await
     }
 
     async fn query_text(&self, messages: &[Message]) -> Result<Message> {
-        let body = self.request_body(messages, &json!({}), true);
+        let body = self.request_body(messages, &json!({}), true, false);
         let path = if self.config.model_kind == crate::model::ModelKind::Responses {
             "/v1/responses"
         } else {

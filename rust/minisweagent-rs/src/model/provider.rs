@@ -2,6 +2,9 @@ use crate::model::actions::{
     actions_to_value, bash_tool, format_observation_messages, parse_toolcall_actions,
 };
 use crate::model::sextant::CostTracking;
+use crate::model::stream::{
+    AnthropicStreamAccumulator, OpenAiChatAccumulator, consume_sse, is_event_stream,
+};
 use crate::model::{Model, SharedModelStats, ThinkingLevel};
 use crate::trajectory::{JsonMap, Message};
 use anyhow::{Context, Result, bail};
@@ -166,7 +169,13 @@ impl ProviderModel {
         out
     }
 
-    fn request_body(&self, messages: &[Message], kwargs: &Value, text_only: bool) -> Result<Value> {
+    fn request_body(
+        &self,
+        messages: &[Message],
+        kwargs: &Value,
+        text_only: bool,
+        stream: bool,
+    ) -> Result<Value> {
         let mut body = Map::new();
         body.insert("model".into(), Value::String(self.api_model_name()));
         match self.config.protocol {
@@ -220,11 +229,19 @@ impl ProviderModel {
                 body.insert(key.clone(), value.clone());
             }
         }
+        if stream {
+            body.insert("stream".into(), Value::Bool(true));
+            if self.config.protocol == ProviderProtocol::OpenAiChat
+                && !body.contains_key("stream_options")
+            {
+                body.insert("stream_options".into(), json!({"include_usage": true}));
+            }
+        }
         Ok(Value::Object(body))
     }
 
-    async fn send(&self, body: Value) -> Result<(HeaderMap, Value)> {
-        let mut request = self.client.post(self.endpoint_url()).json(&body);
+    fn build_request(&self, body: &Value) -> reqwest::RequestBuilder {
+        let mut request = self.client.post(self.endpoint_url()).json(body);
         match self.config.protocol {
             ProviderProtocol::OpenAiChat => {
                 if let Some(key) = self.config.api_key.as_deref().filter(|key| !key.is_empty()) {
@@ -238,7 +255,15 @@ impl ProviderModel {
                 }
             }
         }
-        let response = request.send().await.context("provider request failed")?;
+        request
+    }
+
+    async fn send(&self, body: Value) -> Result<(HeaderMap, Value)> {
+        let response = self
+            .build_request(&body)
+            .send()
+            .await
+            .context("provider request failed")?;
         let status = response.status();
         let headers = response.headers().clone();
         let text = response
@@ -251,6 +276,79 @@ impl ProviderModel {
         let value: Value = serde_json::from_str(&text)
             .with_context(|| format!("provider returned invalid JSON: {text}"))?;
         Ok((headers, value))
+    }
+
+    async fn send_stream(
+        &self,
+        body: Value,
+        on_token: &mut dyn crate::model::stream::TokenSink,
+    ) -> Result<(HeaderMap, Value)> {
+        let mut response = self
+            .build_request(&body)
+            .send()
+            .await
+            .context("provider request failed")?;
+        let status = response.status();
+        let headers = response.headers().clone();
+        if !status.is_success() {
+            let text = response
+                .text()
+                .await
+                .context("failed to read provider error response")?;
+            bail!("provider returned HTTP {status}: {text}");
+        }
+        if !is_event_stream(&headers) {
+            let text = response
+                .text()
+                .await
+                .context("failed to read provider response")?;
+            let value: Value = serde_json::from_str(&text)
+                .with_context(|| format!("provider returned invalid JSON: {text}"))?;
+            return Ok((headers, value));
+        }
+        let response_value = match self.config.protocol {
+            ProviderProtocol::OpenAiChat => {
+                let mut accumulator = OpenAiChatAccumulator::default();
+                consume_sse(&mut response, |_, data| {
+                    if accumulator.consume(data, on_token)? {
+                        Ok(true)
+                    } else {
+                        Ok(false)
+                    }
+                })
+                .await?;
+                accumulator.build_response()
+            }
+            ProviderProtocol::AnthropicMessages => {
+                let mut accumulator = AnthropicStreamAccumulator::default();
+                consume_sse(&mut response, |event, data| {
+                    Ok(accumulator.consume(event, data, on_token)?)
+                })
+                .await?;
+                accumulator.build_response()
+            }
+        };
+        Ok((headers, response_value))
+    }
+
+    async fn process_response(&self, headers: HeaderMap, response: Value) -> Result<Message> {
+        let cost = self.calculate_cost(&response, &headers).await?;
+        self.stats.lock().unwrap().record(cost)?;
+        let message_value = self.response_message(&response)?;
+        let tool_calls = message_value
+            .get("tool_calls")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default();
+        let actions = parse_toolcall_actions(&tool_calls).map_err(|error| error.with_cost(cost))?;
+        let mut message = Message::from_value(message_value)?;
+        let mut extra = JsonMap::new();
+        extra.insert("actions".into(), actions_to_value(&actions));
+        extra.insert("response".into(), response);
+        extra.insert("cost".into(), json!(cost));
+        extra.insert("timestamp".into(), Self::timestamp());
+        message.extra = extra;
+        Ok(message)
     }
 
     async fn calculate_cost(&self, response: &Value, headers: &HeaderMap) -> Result<f64> {
@@ -549,29 +647,24 @@ fn anthropic_messages(messages: &[Message]) -> Result<(Option<String>, Vec<Value
 #[async_trait]
 impl Model for ProviderModel {
     async fn query(&self, messages: &[Message], kwargs: &Value) -> Result<Message> {
-        let body = self.request_body(messages, kwargs, false)?;
+        let body = self.request_body(messages, kwargs, false, false)?;
         let (headers, response) = self.send(body).await?;
-        let cost = self.calculate_cost(&response, &headers).await?;
-        self.stats.lock().unwrap().record(cost)?;
-        let message_value = self.response_message(&response)?;
-        let tool_calls = message_value
-            .get("tool_calls")
-            .and_then(Value::as_array)
-            .cloned()
-            .unwrap_or_default();
-        let actions = parse_toolcall_actions(&tool_calls).map_err(|error| error.with_cost(cost))?;
-        let mut message = Message::from_value(message_value)?;
-        let mut extra = JsonMap::new();
-        extra.insert("actions".into(), actions_to_value(&actions));
-        extra.insert("response".into(), response);
-        extra.insert("cost".into(), json!(cost));
-        extra.insert("timestamp".into(), Self::timestamp());
-        message.extra = extra;
-        Ok(message)
+        self.process_response(headers, response).await
+    }
+
+    async fn query_stream(
+        &self,
+        messages: &[Message],
+        kwargs: &Value,
+        on_token: &mut dyn crate::model::stream::TokenSink,
+    ) -> Result<Message> {
+        let body = self.request_body(messages, kwargs, false, true)?;
+        let (headers, response) = self.send_stream(body, on_token).await?;
+        self.process_response(headers, response).await
     }
 
     async fn query_text(&self, messages: &[Message]) -> Result<Message> {
-        let body = self.request_body(messages, &json!({}), true)?;
+        let body = self.request_body(messages, &json!({}), true, false)?;
         let (headers, response) = self.send(body).await?;
         let cost = self.calculate_cost(&response, &headers).await?;
         self.stats.lock().unwrap().record(cost)?;

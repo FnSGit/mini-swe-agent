@@ -15,6 +15,7 @@ Lifted with `rust-anything app lift .` on 2026-12-24: `rust/app` is a pure Rust 
 | `src/minisweagent/environments/extra/` | 2 | done | `minisweagent_rs::environment::{bubblewrap,contree,modal,swerex}` | modal entry connects to a pre-created SWE-ReX endpoint |
 | `src/minisweagent/models/extra/` | 2 | done | `minisweagent_rs::model` | deterministic test models |
 | `src/minisweagent/models/` (provider HTTP) | 2 | done | `minisweagent_rs::model::provider` | direct OpenAI Chat/Anthropic Messages plus sextant default |
+| runtime streaming/session extensions | — | done | `minisweagent_rs::model::stream`, `agent::session` | shared `llm-stream` SSE/accumulators; streaming sink, parallel tools, checkpoint/resume |
 | `src/minisweagent/run/benchmarks/utils/` | 2 | done | `minisweagent_rs::benchmark::progress` | batch progress helpers |
 | `src/minisweagent/run/benchmarks/` | 3 | done | `minisweagent_rs::benchmark` + `cli::benchmark` | SWE-bench, SWE-bench single, ProgramBench |
 
@@ -34,4 +35,4 @@ All routed through `rust/app` (`front_door_cli` → `units/minisweagent.rs` → 
 
 ## Open questions
 
-None. ADR-001 through ADR-027 record the accepted decisions.
+None. ADR-001 through ADR-033 record the accepted decisions.

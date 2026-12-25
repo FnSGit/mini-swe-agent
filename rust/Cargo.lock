@@ -1177,6 +1177,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "47d9d19d1d6efa0109d2f65ff4c85cddd50bd572e5a00127ab10987290bcefae"
 
 [[package]]
+name = "llm-stream"
+version = "0.1.0"
+source = "git+https://github.com/FnSGit/llm-stream.git?tag=v0.1.0#39926a39e0fa4643528f0579fd44f66e67acc213"
+dependencies = [
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "lock_api"
 version = "0.4.14"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1273,7 +1282,9 @@ dependencies = [
  "base64 0.22.1",
  "clap",
  "crossterm",
+ "futures-util",
  "libc",
+ "llm-stream",
  "minijinja",
  "parquet",
  "ratatui",

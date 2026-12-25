@@ -77,6 +77,21 @@ impl Model for DeterministicModel {
         Ok(output)
     }
 
+    async fn query_stream(
+        &self,
+        messages: &[Message],
+        kwargs: &Value,
+        on_token: &mut dyn crate::model::stream::TokenSink,
+    ) -> Result<Message> {
+        let message = self.query(messages, kwargs).await?;
+        if let Some(text) = message.content.as_str() {
+            for character in text.chars() {
+                on_token.on_token(&character.to_string());
+            }
+        }
+        Ok(message)
+    }
+
     async fn query_text(&self, _messages: &[Message]) -> Result<Message> {
         self.stats
             .lock()

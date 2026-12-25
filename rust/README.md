@@ -76,6 +76,10 @@ mini-swe-agent mini -c mini.yaml -c model.model_kwargs.temperature=0.5 -t "..." 
 | `--model-class` | `litellm`、`litellm_textbased`、`litellm_response`、`openrouter*`、`portkey*`、`requesty`、`deterministic` 等（保留原别名） |
 | `--base-url` | sextant 或直连 provider 的服务地址，覆盖 `model.base_url` |
 | `--thinking-level` | 思考级别：`off`/`minimal`/`low`/`medium`/`high`/`xhigh`/`max` |
+| `--stream` | 实时打印模型文本 token；不改变最终 trajectory |
+| `--parallel-tools` | 同一响应中的多个 bash 工具调用并发执行，结果按原顺序写回 |
+| `--session` | 会话 checkpoint 文件路径；每个模型响应/工具边界原子保存 |
+| `--resume` | 从 checkpoint 继续；未完成工具调用会先执行，再进入下一轮 |
 | `--agent-class` | `default`（默认）或 `interactive` |
 | `--environment-class` | `local`、`docker`、`singularity`、`bubblewrap`、`contree`、`swerex_docker`、`swerex_modal` |
 | `-t, --task` | 任务描述 |
@@ -178,6 +182,34 @@ model:
 - 直连 Anthropic：默认使用 adaptive thinking（`thinking: {"type":"adaptive"}` + `output_config: {"effort": ...}`），不再下发 `budget_tokens`；`off` 显式发送 `{"type":"disabled"}`，避免默认开启思考的模型静默思考。历史消息里的 `thinking` / `redacted_thinking` 块会按原顺序回传。
 - 原始覆盖：`model_kwargs` 中的 `reasoning_effort`、`reasoning`、`thinking`、`output_config` 仍会原样合并进请求体，并覆盖 `thinking_level` 的自动映射；需要老式 `enabled + budget_tokens` 时可直接用 `model_kwargs.thinking` 覆盖。
 
+### 流式输出、并行工具与会话恢复
+
+```bash
+# 实时 token 输出
+mini-swe-agent mini --stream -m anthropic/claude-sonnet-4-5-20250929 -t "Fix bug" -y
+
+# 多工具并发执行（默认关闭，保持旧顺序语义）
+mini-swe-agent mini --parallel-tools -m ... -t "Inspect and test" -y
+
+# 保存 checkpoint，进程中断后继续
+mini-swe-agent mini --session ./run.session.json -m ... -t "Long task" -y
+mini-swe-agent mini --resume ./run.session.json -m ... -y
+```
+
+也可写入 YAML：
+
+```yaml
+agent:
+  stream: true
+  parallel_tool_calls: true
+  session_path: ./run.session.json
+```
+
+- 流式支持 sextant Chat/Responses、直连 OpenAI Chat、直连 Anthropic Messages；SSE 解析与增量响应组装复用公共 crate [`llm-stream`](https://github.com/FnSGit/llm-stream)，与 sextant 共用同一份实现。
+- `--session` 保存消息、任务、额外变量、成本、调用数、格式错误数、耗时与执行阶段；文件为原子替换写入，inspector 可直接打开查看 `messages`。
+- `--resume` 优先执行 checkpoint 中尚未执行的工具调用，再继续 agent loop；已完成的步骤不会重复。真实模型无内部状态；deterministic 模型恢复时需从剩余输出开始配置。
+- 并行执行只影响工具调度，observation 仍按模型返回的工具顺序排列；默认关闭，避免改变旧 CLI/benchmark 行为。
+
 ### 环境（`--environment-class`）
 
 | 类 | 依赖 |
@@ -271,7 +303,7 @@ async fn main() -> anyhow::Result<()> {
 ## 常见问题
 
 - **`mini-swe-agent config setup` 报 `Got unexpected extra argument(s) (config setup)`**：当前 shell 激活了 Python 虚拟环境（提示符带 `(mini-swe-agent)`）时，`mini-swe-agent` 会命中 `.venv/bin/mini-swe-agent`（Python 原版，只接受 `mini` 参数），不会调用 Rust 二进制。使用 Rust 版请运行 `./mini-swe-agent config setup`、绝对路径，或把 `cargo install --path rust/app` 安装目录放到 `PATH` 前面；Python 原版对应命令是 `mini-extra config setup`。
-- **`config setup` 写入了 API key 但调用仍失败**：Rust 版不直接读取 provider key，密钥和 provider 配置在 sextant 服务端；`config setup` 的 API key 步骤仅为兼容原 CLI。
+- **`config setup` 写入了 API key 但调用仍失败**：默认 sextant 路径不直接读取 provider key，密钥和 provider 配置在 sextant 服务端；直连 OpenAI/Anthropic 时会读取对应环境变量或 `model.api_key`。`config setup` 的 API key 步骤主要为兼容原 CLI。
 
 ## 已知限制
 

@@ -4,7 +4,7 @@ pub mod logging;
 use crate::agent::interactive::{
     InteractiveAgent, InteractiveConfig, InteractiveMode, StdinPrompt,
 };
-use crate::agent::{AgentConfig, DefaultAgent};
+use crate::agent::{AgentConfig, DefaultAgent, StreamSink};
 use crate::config::{
     builtin_config_dir, get_config_from_spec, global_config_dir, global_config_file,
     recursive_merge,
@@ -50,6 +50,10 @@ pub struct MiniArgs {
     pub config_spec: Vec<String>,
     pub output: Option<PathBuf>,
     pub exit_immediately: bool,
+    pub stream: bool,
+    pub parallel_tools: bool,
+    pub session: Option<PathBuf>,
+    pub resume: Option<PathBuf>,
 }
 
 pub fn mini_command() -> Command {
@@ -104,6 +108,28 @@ pub fn mini_command() -> Command {
                 .long("exit-immediately")
                 .action(ArgAction::SetTrue),
         )
+        .arg(
+            Arg::new("stream")
+                .long("stream")
+                .action(ArgAction::SetTrue),
+        )
+        .arg(
+            Arg::new("parallel-tools")
+                .long("parallel-tools")
+                .action(ArgAction::SetTrue),
+        )
+        .arg(
+            Arg::new("session")
+                .long("session")
+                .value_name("PATH")
+                .value_parser(clap::value_parser!(PathBuf)),
+        )
+        .arg(
+            Arg::new("resume")
+                .long("resume")
+                .value_name("PATH")
+                .value_parser(clap::value_parser!(PathBuf)),
+        )
 }
 
 pub fn parse_mini_args(args: &[OsString]) -> std::result::Result<MiniArgs, clap::Error> {
@@ -124,6 +150,10 @@ pub fn parse_mini_args(args: &[OsString]) -> std::result::Result<MiniArgs, clap:
             .unwrap_or_default(),
         output: matches.get_one::<PathBuf>("output").cloned(),
         exit_immediately: matches.get_flag("exit-immediately"),
+        stream: matches.get_flag("stream"),
+        parallel_tools: matches.get_flag("parallel-tools"),
+        session: matches.get_one::<PathBuf>("session").cloned(),
+        resume: matches.get_one::<PathBuf>("resume").cloned(),
     })
 }
 
@@ -192,6 +222,19 @@ pub(crate) fn parse_agent_config(value: &Value) -> Result<AgentConfig> {
     }
     if let Some(path) = object.get("output_path").and_then(Value::as_str) {
         config.output_path = Some(PathBuf::from(path));
+    }
+    if let Some(path) = object.get("session_path").and_then(Value::as_str) {
+        config.session_path = Some(PathBuf::from(path));
+    }
+    if let Some(stream) = object.get("stream").and_then(Value::as_bool) {
+        config.stream = stream;
+    }
+    if let Some(parallel) = object
+        .get("parallel_tool_calls")
+        .or_else(|| object.get("parallel_tools"))
+        .and_then(Value::as_bool)
+    {
+        config.parallel_tool_calls = parallel;
     }
     if let Some(context) = object.get("context") {
         config.context = parse_context_config(context)?;
@@ -607,7 +650,7 @@ fn message_content(message: &Message) -> String {
         .unwrap_or_else(|| message.content.to_string())
 }
 
-fn print_messages(messages: &[Message], n_calls: u64, cost: f64) {
+fn print_messages(messages: &[Message], n_calls: u64, cost: f64, skip_assistant_content: bool) {
     let mut first_user = true;
     for message in messages {
         let content = message_content(message);
@@ -621,7 +664,9 @@ fn print_messages(messages: &[Message], n_calls: u64, cost: f64) {
                 }
             }
             "assistant" => {
-                print!("\nmini-swe-agent (step {n_calls}, ${cost:.2}):\n{content}\n");
+                if !skip_assistant_content {
+                    print!("\nmini-swe-agent (step {n_calls}, ${cost:.2}):\n{content}\n");
+                }
             }
             "tool" => print!("\nTool:\n{content}\n"),
             "exit" => print!("\nExit:\n{content}\n"),
@@ -1028,29 +1073,101 @@ pub(crate) fn build_agent(
     }
 }
 
+#[derive(Default)]
+struct CliStreamSink {
+    step: u64,
+}
+
+impl StreamSink for CliStreamSink {
+    fn on_start(&mut self) {
+        self.step += 1;
+        println!("\nmini-swe-agent (step {}, streaming):", self.step);
+    }
+
+    fn on_token(&mut self, token: &str) {
+        print!("{token}");
+        let _ = std::io::stdout().flush();
+    }
+
+    fn on_end(&mut self) {
+        println!();
+    }
+}
+
 impl AnyAgent {
+    pub(crate) fn set_stream_sink(&mut self, sink: Box<dyn StreamSink>) {
+        match self {
+            Self::Default(agent) => agent.set_stream_sink(sink),
+            Self::Interactive(agent) => agent.set_stream_sink(sink),
+        }
+    }
+
     pub(crate) async fn run(&mut self, task: &str, extra_vars: Value) -> Result<Value> {
+        self.run_with_streaming(task, extra_vars, false).await
+    }
+
+    pub(crate) async fn run_with_streaming(
+        &mut self,
+        task: &str,
+        extra_vars: Value,
+        streamed: bool,
+    ) -> Result<Value> {
         match self {
             Self::Default(agent) => agent.run(task, extra_vars).await,
             Self::Interactive(agent) => {
                 let result = agent.run(task, extra_vars).await;
-                print_messages(&agent.inner.messages, agent.inner.n_calls, agent.inner.cost);
+                print_messages(
+                    &agent.inner.messages,
+                    agent.inner.n_calls,
+                    agent.inner.cost,
+                    streamed,
+                );
+                result
+            }
+        }
+    }
+
+    pub(crate) async fn resume(&mut self, path: &std::path::Path, streamed: bool) -> Result<Value> {
+        match self {
+            Self::Default(agent) => agent.resume(path).await,
+            Self::Interactive(agent) => {
+                let result = agent.resume(path).await;
+                print_messages(
+                    &agent.inner.messages,
+                    agent.inner.n_calls,
+                    agent.inner.cost,
+                    streamed,
+                );
                 result
             }
         }
     }
 }
 
-pub(crate) async fn run_with_model(model: AnyModel, config: &Value, task: &str) -> Result<()> {
+pub(crate) async fn run_with_model(
+    model: AnyModel,
+    config: &Value,
+    task: &str,
+    resume_path: Option<&std::path::Path>,
+) -> Result<()> {
     let agent_value = config.get("agent").cloned().unwrap_or_else(|| json!({}));
-    let output_path = parse_agent_config(&agent_value)?.output_path;
+    let agent_config = parse_agent_config(&agent_value)?;
+    let output_path = agent_config.output_path;
+    let streamed = agent_config.stream;
     let environment_value = config
         .get("environment")
         .cloned()
         .unwrap_or_else(|| json!({}));
     let env = build_environment(&environment_value).await?;
     let mut agent = build_agent(model, env, &agent_value, "interactive")?;
-    agent.run(task, json!({})).await?;
+    if streamed {
+        agent.set_stream_sink(Box::new(CliStreamSink::default()));
+    }
+    if let Some(path) = resume_path {
+        agent.resume(path, streamed).await?;
+    } else {
+        agent.run_with_streaming(task, json!({}), streamed).await?;
+    }
     if let Some(path) = output_path {
         println!("Saved trajectory to '{}'", path.display());
     }
@@ -1187,6 +1304,17 @@ pub async fn run_mini(args: MiniArgs) -> Result<()> {
     if args.exit_immediately {
         agent_overrides.insert("confirm_exit".into(), json!(false));
     }
+    if args.stream {
+        agent_overrides.insert("stream".into(), json!(true));
+    }
+    if args.parallel_tools {
+        agent_overrides.insert("parallel_tool_calls".into(), json!(true));
+    }
+    if let Some(session) = &args.session {
+        agent_overrides.insert("session_path".into(), json!(session.display().to_string()));
+    } else if let Some(resume) = &args.resume {
+        agent_overrides.insert("session_path".into(), json!(resume.display().to_string()));
+    }
     if let Some(output) = &args.output {
         agent_overrides.insert("output_path".into(), json!(output.display().to_string()));
     } else {
@@ -1231,15 +1359,27 @@ pub async fn run_mini(args: MiniArgs) -> Result<()> {
     configs.push(Value::Object(overrides));
     let config = recursive_merge(&configs);
 
-    let task = config
+    let task = if let Some(task) = config
         .get("run")
         .and_then(|run| run.get("task"))
         .and_then(Value::as_str)
         .map(str::to_string)
         .or_else(|| args.task.clone())
-        .unwrap_or(read_task_from_stdin()?);
+    {
+        task
+    } else if args.resume.is_some() {
+        String::new()
+    } else {
+        read_task_from_stdin()?
+    };
     let model_config = config.get("model").cloned().unwrap_or_else(|| json!({}));
-    run_with_model(build_model(&model_config)?, &config, &task).await?;
+    run_with_model(
+        build_model(&model_config)?,
+        &config,
+        &task,
+        args.resume.as_deref(),
+    )
+    .await?;
     Ok(())
 }
 
@@ -1613,6 +1753,10 @@ pub(crate) fn run_hello_world_cli(args: &[OsString]) -> ExitCode {
     let mut model = None;
     let mut base_url = None;
     let mut thinking_level = None;
+    let mut stream = false;
+    let mut parallel_tools = false;
+    let mut session = None;
+    let mut resume = None;
     let mut index = 0;
     while index < words.len() {
         match words[index].as_str() {
@@ -1630,6 +1774,22 @@ pub(crate) fn run_hello_world_cli(args: &[OsString]) -> ExitCode {
             }
             "--thinking-level" => {
                 thinking_level = words.get(index + 1).cloned();
+                index += 2;
+            }
+            "--stream" => {
+                stream = true;
+                index += 1;
+            }
+            "--parallel-tools" => {
+                parallel_tools = true;
+                index += 1;
+            }
+            "--session" => {
+                session = words.get(index + 1).map(PathBuf::from);
+                index += 2;
+            }
+            "--resume" => {
+                resume = words.get(index + 1).map(PathBuf::from);
                 index += 2;
             }
             _ => index += 1,
@@ -1650,6 +1810,10 @@ pub(crate) fn run_hello_world_cli(args: &[OsString]) -> ExitCode {
         config_spec: vec!["default.yaml".into()],
         output: None,
         exit_immediately: true,
+        stream,
+        parallel_tools,
+        session,
+        resume,
     };
     let Some(runtime) = tokio::runtime::Runtime::new().ok() else {
         return ExitCode::from(1);

@@ -35,6 +35,12 @@ fn parses_short_and_long_options() {
         "-o",
         "out.json",
         "--exit-immediately",
+        "--stream",
+        "--parallel-tools",
+        "--session",
+        "session.json",
+        "--resume",
+        "resume.json",
     ]))
     .unwrap();
     assert_eq!(parsed.model_name.as_deref(), Some("prime"));
@@ -49,6 +55,10 @@ fn parses_short_and_long_options() {
     assert_eq!(parsed.config_spec, vec!["mini.yaml", "agent.mode=yolo"]);
     assert_eq!(parsed.output, Some(PathBuf::from("out.json")));
     assert!(parsed.exit_immediately);
+    assert!(parsed.stream);
+    assert!(parsed.parallel_tools);
+    assert_eq!(parsed.session, Some(PathBuf::from("session.json")));
+    assert_eq!(parsed.resume, Some(PathBuf::from("resume.json")));
 }
 
 #[test]
@@ -92,6 +102,10 @@ async fn non_local_environment_does_not_fall_back_to_local() {
         config_spec: vec![config.display().to_string()],
         output: None,
         exit_immediately: true,
+        stream: false,
+        parallel_tools: false,
+        session: None,
+        resume: None,
     })
     .await
     .unwrap_err();
@@ -125,6 +139,10 @@ async fn run_mini_executes_deterministic_config_and_writes_trajectory() {
         config_spec: vec![config.display().to_string()],
         output: Some(output.clone()),
         exit_immediately: true,
+        stream: false,
+        parallel_tools: false,
+        session: None,
+        resume: None,
     })
     .await
     .unwrap();
@@ -202,6 +220,10 @@ async fn base_url_override_reaches_sextant() {
         config_spec: vec![config.display().to_string()],
         output: Some(output.clone()),
         exit_immediately: true,
+        stream: false,
+        parallel_tools: false,
+        session: None,
+        resume: None,
     })
     .await
     .unwrap();
@@ -272,6 +294,10 @@ async fn openai_model_class_uses_direct_provider() {
         config_spec: vec![config.display().to_string()],
         output: Some(output.clone()),
         exit_immediately: true,
+        stream: false,
+        parallel_tools: false,
+        session: None,
+        resume: None,
     })
     .await
     .unwrap();
@@ -338,6 +364,10 @@ async fn model_protocol_anthropic_uses_direct_messages_api() {
         config_spec: vec![config.display().to_string()],
         output: Some(output.clone()),
         exit_immediately: true,
+        stream: false,
+        parallel_tools: false,
+        session: None,
+        resume: None,
     })
     .await
     .unwrap();

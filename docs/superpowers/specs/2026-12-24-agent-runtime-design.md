@@ -4,7 +4,7 @@
 - 分支：`blunt/dev-rust`
 - Worktree：`/home/fengshuai/orca/workspaces/mini-swe-agent/blunt-dev-rust`
 - 基线：`e7426dc`（Rust 端口已 lift，纯 Rust，无 Python fallback）
-- 状态：设计稿，已确认方向，待实施
+- 状态：设计稿；2026-12-25 已在现有 crate 实现流式 token、并行工具与 session checkpoint/resume（ADR-032），crate 拆分仍按 Phase 1-3 推进
 - 关联文档：`docs/superpowers/specs/2026-12-23-rust-port-design.md`、`rust/README.md`、`rust/DECISIONS.md`
 
 ## 1. 背景与意图
@@ -35,7 +35,7 @@
 ### 非目标
 
 - 不实现完整 MCP、浏览器自动化、多 agent 协作、长期记忆/RAG、规划器等上层框架能力；这些由下游项目基于 core 扩展。
-- 不在第一阶段实现流式 token 输出、并行工具执行、断点恢复/会话持久化；保留接口扩展空间。
+- 原第一阶段未计划流式 token、并行工具与 session；2026-12-25 用户将其追加为最小可用 runtime 的必需能力并已实现（ADR-032），后续 crate 拆分继续保留这些能力。
 - 不重写 sextant；现有 `SextantModel`、直连 OpenAI/Anthropic `ProviderModel` 保留并移动到 provider crate。
 - 不改变现有 CLI 名称、参数、退出码、成功路径文本、帮助文本与 trajectory 结构。
 - 不把 Python 兼容字段（`mini-swe-agent-1.1`、`info.config.*_type`、Python 点分 `model_type`）带入 core 的必选模型；由 compat 层负责映射。
@@ -409,7 +409,9 @@ pub enum AgentEvent {
 3. `ContextPolicy` 的 `prepare` 是否允许返回额外事件/费用；当前返回 `ContextResult`，后续按需要扩展。
 4. core 是否发布 crates.io；在 API 稳定前保持 `publish = false`。
 
-## 9. 明日实施起点
+## 9. 实施起点与当前进度
+
+2026-12-25：流式 token、并行工具、session checkpoint/resume 已在现有 `minisweagent-rs` 实现并接入 CLI；SSE 公共模块已抽取为 `llm-stream`，sextant 与 mini-SWE-agent 共用。下述 crate 拆分仍待实施。
 
 从 Phase 1 开始，不先动 provider/env/CLI：
 

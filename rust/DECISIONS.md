@@ -217,3 +217,15 @@ Status: accepted (2026-12-24)
 Context: 当前 Rust 端口是面向 SWE-bench 的单 bash 工具 agent，CLI、Python 兼容配置/轨迹与核心循环耦合，不适合作为可复用 agent runtime；核心循环仅约 1.2k 行，适合抽取。
 Decision: 按 `docs/superpowers/specs/2026-12-24-agent-runtime-design.md` 分阶段拆为 `minisweagent-core`、`minisweagent-providers`、`minisweagent-envs`、`minisweagent-compat` 与 `minisweagent-rs` facade；core 引入 Tool/ToolRegistry、Model、Environment、ContextPolicy、AgentEvent、RunLimits、CancelToken；第一阶段保留 shell Environment 与现有 CLI/trajectory 兼容层，非流式与顺序工具执行不变。
 Consequences: 现有 83 测试与 39 录制用例必须持续通过；`minisweagent-rs` 保留 facade 兼容旧 import；重依赖通过 feature flag 隔离，core 不含 clap/ratatui/parquet/reqwest/libc；流式、并行工具、session/MCP 等留待后续设计。
+
+## ADR-032: 最小运行时能力：流式、并行工具、会话恢复
+Status: accepted (2026-12-25)
+Context: 用户要求保留 CLI/TUI，并实现流式 token 输出、并行工具执行、断点恢复/会话持久化，作为可验证、可测试的最小 agent runtime。
+Decision: 在现有 `minisweagent-rs` 内增加 `Model::query_stream`、`StreamSink`、`agent.stream`/`--stream`、`agent.parallel_tool_calls`/`--parallel-tools`、`SessionState` 与 `agent.session_path`/`--session`/`--resume`。流式覆盖 sextant Chat/Responses、直连 OpenAI Chat、Anthropic Messages；并行默认关闭，结果按工具顺序回写；checkpoint 在模型响应和工具边界原子保存，恢复时先完成 pending tools。CLI、inspector TUI、benchmark 与 Python 兼容 trajectory 保留。
+Consequences: 默认行为不变；新增能力均有集成测试。session 是 at-least-once 语义：工具执行中崩溃可能重跑该工具；真实模型无内部状态，deterministic 模型需从剩余输出开始恢复。
+
+## ADR-033: 与 sextant 共享 llm-stream
+Status: accepted (2026-12-25)
+Context: mini-SWE-agent 与 sextant 都需要 SSE 解析和 OpenAI/Anthropic/Responses 增量响应组装；重复实现会反复踩 UTF-8 跨 chunk、多行 data、工具参数分片、usage 尾帧等相同问题。
+Decision: 抽取独立公共 crate `llm-stream`（https://github.com/FnSGit/llm-stream，tag `v0.1.0`），包含 `SseParser`、`SseEvent`、`TokenSink` 与三个协议 accumulator；sextant 与 mini-SWE-agent 均通过 git tag 依赖。sextant 的 `convert::SseEvent` 与 `proxy::streaming::SseParser` 改为重导出，错误通过 `From<StreamError>` 映射到 `AppError::Streaming`。
+Consequences: SSE 底层修复只需在 `llm-stream` 发版并升级 tag；core 不依赖 sextant server/db/web；公共 crate 保持无 HTTP/异步运行时依赖。

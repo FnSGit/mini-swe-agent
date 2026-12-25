@@ -26,6 +26,6 @@ regex = "1"
 serde_json = { version = "1", features = ["preserve_order"] }
 serde_yaml_ng = "0.10"
 tempfile = "3"
-tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "time", "sync"] }
 wiremock = "0.6"
 trycmd = "1"

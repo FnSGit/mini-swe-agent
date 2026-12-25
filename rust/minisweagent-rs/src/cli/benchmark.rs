@@ -416,7 +416,7 @@ async fn run_tracked_agent(
     progress: &Arc<Mutex<RunBatchProgressManager>>,
 ) -> Result<Value> {
     let _ = agent.model.resolve_context_window().await;
-    agent.begin_run(task, extra_vars)?;
+    agent.start(task, extra_vars)?;
     loop {
         progress.lock().unwrap().update_instance_status(
             instance_id,
@@ -746,7 +746,7 @@ async fn run_programbench_agent(
     progress: &Arc<Mutex<RunBatchProgressManager>>,
 ) -> Result<Value> {
     let _ = agent.model.resolve_context_window().await;
-    agent.begin_run("", json!({"instance": instance}))?;
+    agent.start("", json!({"instance": instance}))?;
     loop {
         progress.lock().unwrap().update_instance_status(
             instance_id,

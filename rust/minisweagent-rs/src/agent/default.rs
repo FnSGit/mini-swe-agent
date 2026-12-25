@@ -1,13 +1,23 @@
+use crate::agent::session::{SessionPhase, SessionState};
 use crate::config::recursive_merge;
 use crate::context::{ContextConfig, ContextInput, ContextManager};
-use crate::environment::{Action, Environment, ExecOptions};
+use crate::environment::{Action, Environment, ExecOptions, ExecutionOutput};
 use crate::model::{FormatError, Model};
 use crate::trajectory::{AGENT_TYPE, JsonMap, Message, write_trajectory};
 use anyhow::{Context, Result};
+use futures_util::future::join_all;
 use minijinja::{Environment as JinjaEnvironment, UndefinedBehavior};
 use serde_json::{Map, Value, json};
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 use std::time::Instant;
+
+/// Receives streaming lifecycle callbacks from the agent loop.
+pub trait StreamSink: Send {
+    fn on_start(&mut self) {}
+    fn on_token(&mut self, token: &str);
+    fn on_end(&mut self) {}
+}
 
 #[derive(Clone, Debug)]
 pub struct AgentConfig {
@@ -25,6 +35,9 @@ pub struct AgentConfig {
     pub agent_type: String,
     /// Extra agent config fields such as the interactive `mode` and `confirm_exit`.
     pub extra_config: Map<String, Value>,
+    pub session_path: Option<PathBuf>,
+    pub stream: bool,
+    pub parallel_tool_calls: bool,
 }
 
 impl Default for AgentConfig {
@@ -41,6 +54,9 @@ impl Default for AgentConfig {
             context_value: Value::Object(Map::new()),
             agent_type: AGENT_TYPE.to_string(),
             extra_config: Map::new(),
+            session_path: None,
+            stream: false,
+            parallel_tool_calls: false,
         }
     }
 }
@@ -70,6 +86,15 @@ impl AgentConfig {
         for (key, value) in &self.extra_config {
             map.insert(key.clone(), value.clone());
         }
+        if self.stream {
+            map.insert("stream".into(), json!(true));
+        }
+        if self.parallel_tool_calls {
+            map.insert("parallel_tool_calls".into(), json!(true));
+        }
+        if let Some(path) = &self.session_path {
+            map.insert("session_path".into(), json!(path.display().to_string()));
+        }
         Value::Object(map)
     }
 }
@@ -83,6 +108,12 @@ pub struct DefaultAgent<M: Model, E: Environment> {
     pub n_calls: u64,
     pub n_consecutive_format_errors: u32,
     pub context: ContextManager,
+    pub phase: SessionPhase,
+    pub task: String,
+    pub extra_vars: Value,
+    pub session_id: String,
+    pub elapsed_offset: f64,
+    pub stream_sink: Option<Arc<Mutex<Box<dyn StreamSink>>>>,
     pub(crate) extra_template_vars: Value,
     pub(crate) start_time: Instant,
 }
@@ -99,9 +130,23 @@ impl<M: Model, E: Environment> DefaultAgent<M, E> {
             n_calls: 0,
             n_consecutive_format_errors: 0,
             context,
+            phase: SessionPhase::Running,
+            task: String::new(),
+            extra_vars: Value::Object(Map::new()),
+            session_id: uuid::Uuid::new_v4().to_string(),
+            elapsed_offset: 0.0,
+            stream_sink: None,
             extra_template_vars: Value::Object(Map::new()),
             start_time: Instant::now(),
         })
+    }
+
+    pub fn set_stream_sink(&mut self, sink: Box<dyn StreamSink>) {
+        self.stream_sink = Some(Arc::new(Mutex::new(sink)));
+    }
+
+    pub fn elapsed_seconds(&self) -> f64 {
+        self.elapsed_offset + self.start_time.elapsed().as_secs_f64()
     }
 
     pub fn get_template_vars(&self, kwargs: &Value) -> Value {
@@ -112,7 +157,7 @@ impl<M: Model, E: Environment> DefaultAgent<M, E> {
             json!({
                 "n_model_calls": self.n_calls,
                 "model_cost": self.cost,
-                "elapsed_seconds": self.start_time.elapsed().as_secs()
+                "elapsed_seconds": self.elapsed_seconds() as u64
             }),
             self.extra_template_vars.clone(),
             kwargs.clone(),
@@ -158,6 +203,7 @@ impl<M: Model, E: Environment> DefaultAgent<M, E> {
                     "RepeatedFormatError",
                     "",
                 )]);
+                self.phase = SessionPhase::Finished;
             }
             return Ok(());
         }
@@ -171,15 +217,21 @@ impl<M: Model, E: Environment> DefaultAgent<M, E> {
         extra.insert("exit_status".into(), json!("Error"));
         extra.insert("submission".into(), json!(""));
         extra.insert("exception_str".into(), json!(error.to_string()));
+        self.phase = SessionPhase::Finished;
         self.add_messages(vec![
             Message::new("exit", json!(error.to_string())).with_extra(extra),
         ])
     }
 
-    pub(crate) fn begin_run(&mut self, task: &str, extra_vars: Value) -> Result<()> {
+    pub fn start(&mut self, task: &str, extra_vars: Value) -> Result<()> {
         let mut vars = extra_vars.as_object().cloned().unwrap_or_default();
         vars.insert("task".into(), json!(task));
         self.extra_template_vars = Value::Object(vars);
+        self.task = task.to_string();
+        self.extra_vars = extra_vars;
+        self.phase = SessionPhase::Running;
+        self.elapsed_offset = 0.0;
+        self.start_time = Instant::now();
         self.messages.clear();
         let system = self.render_template(&self.config.system_template, &json!({}))?;
         let instance = self.render_template(&self.config.instance_template, &json!({}))?;
@@ -189,12 +241,17 @@ impl<M: Model, E: Environment> DefaultAgent<M, E> {
             self.model
                 .format_message("user", json!(instance), JsonMap::new()),
         ]);
+        self.save_session(self.config.session_path.as_deref())?;
         Ok(())
     }
 
     pub async fn run(&mut self, task: &str, extra_vars: Value) -> Result<Value> {
         let _ = self.model.resolve_context_window().await;
-        self.begin_run(task, extra_vars)?;
+        self.start(task, extra_vars)?;
+        self.run_loop().await
+    }
+
+    async fn run_loop(&mut self) -> Result<Value> {
         loop {
             match self.step().await {
                 Ok(_) => self.n_consecutive_format_errors = 0,
@@ -202,34 +259,74 @@ impl<M: Model, E: Environment> DefaultAgent<M, E> {
             }
             self.save(self.config.output_path.as_deref(), json!({}))?;
             if self.messages.last().is_some_and(|m| m.role == "exit") {
+                self.phase = SessionPhase::Finished;
+                self.save(self.config.output_path.as_deref(), json!({}))?;
                 break;
             }
         }
-        Ok(self
-            .messages
+        Ok(self.last_extra())
+    }
+
+    pub async fn resume(&mut self, path: &Path) -> Result<Value> {
+        self.load_session(path)?;
+        let _ = self.model.resolve_context_window().await;
+        if self.phase == SessionPhase::Finished {
+            return Ok(self.last_extra());
+        }
+        if self.phase == SessionPhase::AwaitingTools
+            && let Some(message) = self
+                .messages
+                .iter()
+                .rev()
+                .find(|message| message.role == "assistant")
+                .cloned()
+        {
+            match self.execute_actions(message).await {
+                Ok(_) => {}
+                Err(error) => self.handle_step_error(error)?,
+            }
+            self.save(self.config.output_path.as_deref(), json!({}))?;
+            if self.messages.last().is_some_and(|m| m.role == "exit") {
+                self.phase = SessionPhase::Finished;
+                self.save(self.config.output_path.as_deref(), json!({}))?;
+                return Ok(self.last_extra());
+            }
+        }
+        self.run_loop().await
+    }
+
+    fn last_extra(&self) -> Value {
+        self.messages
             .last()
             .map(|message| Value::Object(message.extra.clone()))
-            .unwrap_or_else(|| json!({})))
+            .unwrap_or_else(|| json!({}))
     }
 
     pub async fn step(&mut self) -> Result<Vec<Message>> {
         let message = self.query().await?;
+        if self.messages.last().is_some_and(|m| m.role == "exit") {
+            return Ok(Vec::new());
+        }
         self.execute_actions(message).await
     }
 
     pub(crate) async fn query(&mut self) -> Result<Message> {
-        let elapsed = self.start_time.elapsed().as_secs();
+        let elapsed = self.elapsed_seconds() as u64;
         if (self.config.step_limit > 0 && self.n_calls >= self.config.step_limit)
             || (self.config.cost_limit > 0.0 && self.cost >= self.config.cost_limit)
         {
             let message = Self::exit_message("LimitsExceeded", "LimitsExceeded", "");
             self.add_messages(vec![message.clone()]);
+            self.phase = SessionPhase::Finished;
+            self.save_session(self.config.session_path.as_deref())?;
             return Ok(message);
         }
         if self.config.wall_time_limit_seconds > 0 && elapsed >= self.config.wall_time_limit_seconds
         {
             let message = Self::exit_message("TimeExceeded", "TimeExceeded", "");
             self.add_messages(vec![message.clone()]);
+            self.phase = SessionPhase::Finished;
+            self.save_session(self.config.session_path.as_deref())?;
             return Ok(message);
         }
         self.n_calls += 1;
@@ -252,16 +349,49 @@ impl<M: Model, E: Environment> DefaultAgent<M, E> {
         if let Some(new_message) = context_result.new_message {
             self.add_messages(vec![new_message]);
         }
-        let message = self
-            .model
-            .query(&context_result.messages, &json!({}))
-            .await?;
+        let message = if self.config.stream {
+            let sink = self.stream_sink.clone();
+            if let Some(sink) = sink.as_ref() {
+                sink.lock().unwrap().on_start();
+            }
+            let result = {
+                let mut forward = |token: &str| {
+                    if let Some(sink) = sink.as_ref() {
+                        sink.lock().unwrap().on_token(token);
+                    }
+                };
+                self.model
+                    .query_stream(&context_result.messages, &json!({}), &mut forward)
+                    .await
+            };
+            if let Some(sink) = sink.as_ref() {
+                sink.lock().unwrap().on_end();
+            }
+            result?
+        } else {
+            self.model
+                .query(&context_result.messages, &json!({}))
+                .await?
+        };
         self.cost += message
             .extra
             .get("cost")
             .and_then(Value::as_f64)
             .unwrap_or(0.0);
         self.add_messages(vec![message.clone()]);
+        self.phase = if message.role == "exit" {
+            SessionPhase::Finished
+        } else if message
+            .extra
+            .get("actions")
+            .and_then(Value::as_array)
+            .is_some_and(|actions| !actions.is_empty())
+        {
+            SessionPhase::AwaitingTools
+        } else {
+            SessionPhase::Running
+        };
+        self.save_session(self.config.session_path.as_deref())?;
         Ok(message)
     }
 
@@ -275,6 +405,37 @@ impl<M: Model, E: Environment> DefaultAgent<M, E> {
         if actions.is_empty() {
             return Ok(Vec::new());
         }
+        if self.config.parallel_tool_calls && actions.len() > 1 {
+            let env = &self.env;
+            let futures = actions.iter().map(|action| {
+                let action = Action::from_value(action);
+                async move { env.execute(&action, &ExecOptions::default()).await }
+            });
+            let outputs = join_all(futures).await;
+            if let Some(submission) = outputs.iter().find_map(|output| output.submitted.clone()) {
+                let exit = Self::exit_message("Submitted", &submission, &submission);
+                self.add_messages(vec![exit.clone()]);
+                self.phase = SessionPhase::Finished;
+                self.save_session(self.config.session_path.as_deref())?;
+                return Ok(vec![exit]);
+            }
+            let values = outputs
+                .iter()
+                .map(ExecutionOutput::to_value)
+                .collect::<Vec<_>>();
+            let vars = self.get_template_vars(&json!({}));
+            let observations = self
+                .model
+                .format_observation_messages(&message, &values, &vars);
+            let added = self.add_messages(observations);
+            self.phase = if self.messages.last().is_some_and(|m| m.role == "exit") {
+                SessionPhase::Finished
+            } else {
+                SessionPhase::Running
+            };
+            self.save_session(self.config.session_path.as_deref())?;
+            return Ok(added);
+        }
         let mut outputs = Vec::with_capacity(actions.len());
         for action in actions {
             let action = Action::from_value(&action);
@@ -282,6 +443,8 @@ impl<M: Model, E: Environment> DefaultAgent<M, E> {
             if let Some(submission) = output.submitted.clone() {
                 let exit = Self::exit_message("Submitted", &submission, &submission);
                 self.add_messages(vec![exit.clone()]);
+                self.phase = SessionPhase::Finished;
+                self.save_session(self.config.session_path.as_deref())?;
                 return Ok(vec![exit]);
             }
             outputs.push(output.to_value());
@@ -290,7 +453,14 @@ impl<M: Model, E: Environment> DefaultAgent<M, E> {
         let observations = self
             .model
             .format_observation_messages(&message, &outputs, &vars);
-        Ok(self.add_messages(observations))
+        let added = self.add_messages(observations);
+        self.phase = if self.messages.last().is_some_and(|m| m.role == "exit") {
+            SessionPhase::Finished
+        } else {
+            SessionPhase::Running
+        };
+        self.save_session(self.config.session_path.as_deref())?;
+        Ok(added)
     }
 
     pub fn serialize(&self, extra: Value) -> Value {
@@ -334,11 +504,67 @@ impl<M: Model, E: Environment> DefaultAgent<M, E> {
         ])
     }
 
+    pub fn session_state(&self) -> SessionState {
+        let mut state = SessionState::new(self.task.clone(), self.extra_vars.clone());
+        state.id = self.session_id.clone();
+        state.phase = self.phase;
+        state.messages = self.messages.iter().map(Message::to_value).collect();
+        state.cost = self.cost;
+        state.n_calls = self.n_calls;
+        state.n_consecutive_format_errors = self.n_consecutive_format_errors;
+        state.elapsed_seconds = self.elapsed_seconds();
+        state.output_path = self
+            .config
+            .output_path
+            .as_ref()
+            .map(|path| path.display().to_string());
+        state
+    }
+
+    pub fn save_session(&self, path: Option<&Path>) -> Result<()> {
+        let Some(path) = path else {
+            return Ok(());
+        };
+        self.session_state().save(path)
+    }
+
+    pub fn load_session(&mut self, path: &Path) -> Result<()> {
+        let state = SessionState::load(path)?;
+        self.messages = state
+            .messages
+            .iter()
+            .cloned()
+            .map(Message::from_value)
+            .collect::<Result<Vec<_>>>()?;
+        self.cost = state.cost;
+        self.n_calls = state.n_calls;
+        self.n_consecutive_format_errors = state.n_consecutive_format_errors;
+        self.elapsed_offset = state.elapsed_seconds;
+        self.start_time = Instant::now();
+        self.task = state.task.clone();
+        self.extra_vars = state.extra_vars.clone();
+        self.session_id = state.id.clone();
+        self.phase = state.phase;
+        let mut vars = state.extra_vars.as_object().cloned().unwrap_or_default();
+        vars.insert("task".into(), json!(state.task));
+        self.extra_template_vars = Value::Object(vars);
+        if self.config.session_path.is_none() {
+            self.config.session_path = Some(path.to_path_buf());
+        }
+        if self.config.output_path.is_none()
+            && let Some(output_path) = state.output_path
+        {
+            self.config.output_path = Some(PathBuf::from(output_path));
+        }
+        Ok(())
+    }
+
     pub fn save(&self, path: Option<&Path>, extra: Value) -> Result<Value> {
         let data = self.serialize(extra);
         if let Some(path) = path {
             write_trajectory(path, &data)?;
         }
+        self.save_session(self.config.session_path.as_deref())?;
         Ok(data)
     }
 }

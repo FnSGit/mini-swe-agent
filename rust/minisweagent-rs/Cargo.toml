@@ -16,7 +16,9 @@ async-trait = "0.1"
 base64 = "0.22"
 clap = "4"
 crossterm = "0.27"
+futures-util = "0.3"
 libc = "0.2"
+llm-stream = { git = "https://github.com/FnSGit/llm-stream.git", tag = "v0.1.0" }
 minijinja = "2"
 parquet = { version = "60", default-features = false, features = ["snap", "brotli", "flate2-zlib-rs", "lz4", "lz4_flex", "zstd"] }
 ratatui = "0.26"

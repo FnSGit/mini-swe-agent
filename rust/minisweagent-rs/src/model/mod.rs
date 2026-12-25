@@ -7,6 +7,7 @@ pub mod deterministic;
 pub mod provider;
 pub mod sextant;
 pub mod stats;
+pub mod stream;
 
 pub use actions::{Action, FormatError, actions_to_value, bash_tool, parse_toolcall_actions};
 pub use deterministic::{DeterministicModel, DeterministicModelConfig};
@@ -143,6 +144,19 @@ impl Model for AnyModel {
         }
     }
 
+    async fn query_stream(
+        &self,
+        messages: &[Message],
+        kwargs: &Value,
+        on_token: &mut dyn crate::model::stream::TokenSink,
+    ) -> anyhow::Result<Message> {
+        match self {
+            Self::Deterministic(model) => model.query_stream(messages, kwargs, on_token).await,
+            Self::Provider(model) => model.query_stream(messages, kwargs, on_token).await,
+            Self::Sextant(model) => model.query_stream(messages, kwargs, on_token).await,
+        }
+    }
+
     fn format_message(
         &self,
         role: &str,
@@ -213,6 +227,23 @@ pub trait Model: Send + Sync {
     async fn query(&self, messages: &[Message], kwargs: &Value) -> anyhow::Result<Message>;
 
     async fn query_text(&self, messages: &[Message]) -> anyhow::Result<Message>;
+
+    /// Sends one model request and forwards visible text deltas to `on_token` as they arrive.
+    /// Models without a streaming protocol fall back to `query` and emit the final text once.
+    async fn query_stream(
+        &self,
+        messages: &[Message],
+        kwargs: &Value,
+        on_token: &mut dyn crate::model::stream::TokenSink,
+    ) -> anyhow::Result<Message> {
+        let message = self.query(messages, kwargs).await?;
+        if let Some(text) = message.content.as_str()
+            && !text.is_empty()
+        {
+            on_token.on_token(text);
+        }
+        Ok(message)
+    }
 
     fn format_message(
         &self,

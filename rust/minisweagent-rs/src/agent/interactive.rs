@@ -239,9 +239,69 @@ impl<M: Model, E: Environment> InteractiveAgent<M, E> {
         message
     }
 
+    pub fn set_stream_sink(&mut self, sink: Box<dyn crate::agent::StreamSink>) {
+        self.inner.set_stream_sink(sink);
+    }
+
     pub async fn run(&mut self, task: &str, extra_vars: Value) -> Result<Value> {
         let _ = self.inner.model.resolve_context_window().await;
-        self.inner.begin_run(task, extra_vars)?;
+        self.inner.start(task, extra_vars)?;
+        self.run_loop().await
+    }
+
+    pub async fn resume(&mut self, path: &std::path::Path) -> Result<Value> {
+        self.inner.load_session(path)?;
+        let _ = self.inner.model.resolve_context_window().await;
+        if self.inner.phase == crate::agent::SessionPhase::Finished {
+            return Ok(self
+                .inner
+                .messages
+                .last()
+                .map(|message| Value::Object(message.extra.clone()))
+                .unwrap_or_else(|| json!({})));
+        }
+        if self.inner.phase == crate::agent::SessionPhase::AwaitingTools
+            && let Some(message) = self
+                .inner
+                .messages
+                .iter()
+                .rev()
+                .find(|message| message.role == "assistant")
+                .cloned()
+        {
+            let actions = message
+                .extra
+                .get("actions")
+                .and_then(Value::as_array)
+                .cloned()
+                .unwrap_or_default();
+            let rejected = self.mode == InteractiveMode::Confirm
+                && actions.iter().any(|action| {
+                    action
+                        .get("command")
+                        .and_then(Value::as_str)
+                        .is_some_and(|command| self.should_ask_confirmation(command))
+                })
+                && !self.ask_confirmation(&actions);
+            if !rejected {
+                if let Err(error) = self.inner.execute_actions(message).await {
+                    self.inner.handle_step_error(error)?;
+                }
+            } else {
+                self.inner.phase = crate::agent::SessionPhase::Running;
+            }
+            self.inner
+                .save(self.inner.config.output_path.as_deref(), json!({}))?;
+            if self.inner.messages.last().is_some_and(|m| m.role == "exit") {
+                return Ok(Value::Object(
+                    self.inner.messages.last().unwrap().extra.clone(),
+                ));
+            }
+        }
+        self.run_loop().await
+    }
+
+    async fn run_loop(&mut self) -> Result<Value> {
         loop {
             let message = if self.mode == InteractiveMode::Human {
                 match self.human_message() {
@@ -288,6 +348,7 @@ impl<M: Model, E: Environment> InteractiveAgent<M, E> {
                 })
                 && !self.ask_confirmation(&actions)
             {
+                self.inner.phase = crate::agent::SessionPhase::Running;
                 self.inner
                     .save(self.inner.config.output_path.as_deref(), json!({}))?;
                 continue;
@@ -321,6 +382,7 @@ impl<M: Model, E: Environment> InteractiveAgent<M, E> {
                             )
                             .with_extra(extra),
                         ]);
+                        self.inner.phase = crate::agent::SessionPhase::Running;
                         self.inner
                             .save(self.inner.config.output_path.as_deref(), json!({}))?;
                         continue;
